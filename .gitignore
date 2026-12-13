@@ -1,0 +1,6 @@
+node_modules/
+dist/
+public/data/
+
+# Source data from an OpenInterstate release; see README.md.
+openinterstate/

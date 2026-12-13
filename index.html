@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>US Interstate Map</title>
+    <link rel="icon" href="data:," />
+    <script type="module" src="/src/main.js"></script>
+  </head>
+  <body>
+    <aside>
+      <header>
+        <h1>US Interstates</h1>
+        <input id="search" type="search" placeholder="Find a highway, e.g. 95" aria-label="Find a highway" autocomplete="off" />
+      </header>
+      <ul id="highways"></ul>
+      <p id="status" role="status">Loading…</p>
+      <footer>
+        <span class="key primary">Primary</span>
+        <span class="key auxiliary">Spur or loop</span>
+        <span class="key connector" title="The route continues on roads that are not interstate">Gap</span>
+        <button id="reset" type="button">Reset</button>
+      </footer>
+    </aside>
+    <main id="map"></main>
+  </body>
+</html>

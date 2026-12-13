@@ -1,0 +1,155 @@
+import maplibregl from 'maplibre-gl';
+
+const BASEMAP_STYLE = 'https://tiles.openfreemap.org/styles/positron';
+const CONTIGUOUS_US = [[-125, 24.4], [-66.5, 49.5]];
+const OSM_ATTRIBUTION =
+  'Highways © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, via OpenInterstate';
+
+// Used if the basemap can't be fetched, so the routes still show.
+const BLANK_STYLE = {
+  version: 8,
+  sources: {},
+  layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#f2f3f0' } }],
+};
+
+const cssColor = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+const isNamed = (name) => ['==', ['get', 'name'], name ?? ''];
+const isConnector = ['get', 'connector'];
+const SOLID = ['!', isConnector];
+const DASHED = isConnector;
+const both = (filter, name) => ['all', filter, isNamed(name)];
+
+// Line layers drawn twice: solid for interstate, dashed for connectors.
+const HIGHLIGHTS = ['interstate-hover', 'interstate-selected'];
+
+// Line width in pixels at each zoom level, plus `extra`.
+const width = (extra = 0) => ['interpolate', ['linear'], ['zoom'], 3, 1.2 + extra, 8, 2.5 + extra, 14, 5 + extra];
+
+async function loadStyle(onError) {
+  try {
+    const response = await fetch(BASEMAP_STYLE);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.json();
+  } catch (error) {
+    console.error('Basemap unavailable:', error);
+    onError('Background map unavailable; showing routes only.');
+    return BLANK_STYLE;
+  }
+}
+
+export async function createMap({ onSelect, onError }) {
+  const map = new maplibregl.Map({
+    container: 'map',
+    style: await loadStyle(onError),
+    bounds: CONTIGUOUS_US,
+    fitBoundsOptions: { padding: 24 },
+    attributionControl: { customAttribution: OSM_ATTRIBUTION },
+  });
+  map.addControl(new maplibregl.NavigationControl(), 'top-right');
+  map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }));
+
+  // Wait for the style only: one slow basemap tile shouldn't hold up the routes.
+  await new Promise((resolve) => map.once('style.load', resolve));
+
+  map.on('error', (event) => {
+    console.error(event.error);
+    if (event.sourceId === 'interstates') onError('Could not load the highway routes.');
+  });
+
+  addRoutes(map);
+  addInteraction(map, onSelect);
+
+  return {
+    setSelected(name) {
+      setNamed(map, 'interstate-selected', name);
+      for (const id of ['interstates', 'interstate-connectors']) {
+        map.setPaintProperty(id, 'line-opacity', name ? 0.35 : 1);
+      }
+    },
+    zoomTo([west, south, east, north]) {
+      map.fitBounds([[west, south], [east, north]], { padding: 60, maxZoom: 12 });
+    },
+    showAll() {
+      map.fitBounds(CONTIGUOUS_US, { padding: 24 });
+    },
+  };
+}
+
+function addRoutes(map) {
+  map.addSource('interstates', { type: 'geojson', data: '/data/corridors.geojson' });
+
+  const color = ['match', ['get', 'kind'], 'primary', cssColor('--primary'), cssColor('--auxiliary')];
+  const layout = { 'line-join': 'round', 'line-cap': 'round' };
+
+  // Keep place names readable by drawing routes beneath the basemap's labels.
+  const firstLabel = map.getStyle().layers.find((layer) => layer.type === 'symbol')?.id;
+  const addLine = (id, paint, filter) =>
+    map.addLayer(
+      { id, type: 'line', source: 'interstates', layout, paint, ...(filter && { filter }) },
+      firstLabel,
+    );
+
+  // Connectors are where the source bridges a gap in an interstate along other
+  // roads, for example a stretch not yet built or signed.
+  const dashes = { 'line-dasharray': [1.5, 1.5] };
+  const add = (id, paint) => {
+    addLine(id, paint, SOLID);
+    addLine(`${id}-connectors`, { ...paint, ...dashes }, DASHED);
+  };
+
+  addLine('interstate-casing', { 'line-color': '#fff', 'line-width': width(1.5) }, SOLID);
+  addLine('interstates', { 'line-color': color, 'line-width': width() }, SOLID);
+  addLine('interstate-connectors', { 'line-color': color, 'line-width': width(), ...dashes }, DASHED);
+  add('interstate-hover', { 'line-color': color, 'line-width': width(2) });
+  add('interstate-selected', { 'line-color': cssColor('--selected'), 'line-width': width(2) });
+  for (const id of HIGHLIGHTS) setNamed(map, id, null);
+  // Invisible and wide, to make thin lines easy to point at.
+  addLine('interstate-hit', { 'line-opacity': 0, 'line-width': 14 });
+}
+
+function setNamed(map, id, name) {
+  map.setFilter(id, both(SOLID, name));
+  map.setFilter(`${id}-connectors`, both(DASHED, name));
+}
+
+function addInteraction(map, onSelect) {
+  const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10 });
+  let hovered = null;
+
+  function hover(name) {
+    if (name === hovered) return;
+    hovered = name;
+    setNamed(map, 'interstate-hover', name);
+  }
+
+  map.on('mousemove', 'interstate-hit', (event) => {
+    // Prefer the interstate itself to a connector when both are under the pointer.
+    const features = [...event.features].sort((a, b) => a.properties.connector - b.properties.connector);
+    const { name, connector } = features[0].properties;
+    // Both carriageways often sit under the pointer; list every distinct one.
+    const directions = new Set(
+      features
+        .filter((f) => f.properties.name === name && f.properties.connector === connector)
+        .map((f) => f.properties.direction),
+    );
+    const label = `${name} ${[...directions].sort().join(' / ')}`;
+    hover(name);
+    map.getCanvas().style.cursor = 'pointer';
+    popup
+      .setLngLat(event.lngLat)
+      .setText(connector ? `${label}: gap, route continues on other roads` : label)
+      .addTo(map);
+  });
+
+  map.on('mouseleave', 'interstate-hit', () => {
+    hover(null);
+    map.getCanvas().style.cursor = '';
+    popup.remove();
+  });
+
+  map.on('click', (event) => {
+    const [feature] = map.queryRenderedFeatures(event.point, { layers: ['interstate-hit'] });
+    onSelect(feature?.properties.name ?? null);
+  });
+}

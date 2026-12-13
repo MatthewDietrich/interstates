@@ -1,0 +1,24 @@
+{
+  "name": "interstate-map",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "data": "node scripts/build-data.mjs",
+    "predev": "npm run data",
+    "dev": "vite",
+    "prebuild": "npm run data",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "maplibre-gl": "^5.24.1"
+  },
+  "devDependencies": {
+    "csv-parse": "^7.0.3",
+    "vite": "^6.4.6"
+  }
+}
