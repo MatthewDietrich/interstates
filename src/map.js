@@ -14,11 +14,12 @@ const BLANK_STYLE = {
 
 const cssColor = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-const isNamed = (name) => ['==', ['get', 'name'], name ?? ''];
+// Several highways share a number, so routes are matched by id, not name.
+const isRoute = (route) => ['==', ['get', 'route'], route ?? ''];
 const isConnector = ['get', 'connector'];
 const SOLID = ['!', isConnector];
 const DASHED = isConnector;
-const both = (filter, name) => ['all', filter, isNamed(name)];
+const both = (filter, route) => ['all', filter, isRoute(route)];
 
 // Line layers drawn twice: solid for interstate, dashed for connectors.
 const HIGHLIGHTS = ['interstate-hover', 'interstate-selected'];
@@ -61,10 +62,10 @@ export async function createMap({ onSelect, onError }) {
   addInteraction(map, onSelect);
 
   return {
-    setSelected(name) {
-      setNamed(map, 'interstate-selected', name);
+    setSelected(route) {
+      setRoute(map, 'interstate-selected', route);
       for (const id of ['interstates', 'interstate-connectors']) {
-        map.setPaintProperty(id, 'line-opacity', name ? 0.35 : 1);
+        map.setPaintProperty(id, 'line-opacity', route ? 0.35 : 1);
       }
     },
     zoomTo([west, south, east, north]) {
@@ -103,38 +104,38 @@ function addRoutes(map) {
   addLine('interstate-connectors', { 'line-color': color, 'line-width': width(), ...dashes }, DASHED);
   add('interstate-hover', { 'line-color': color, 'line-width': width(2) });
   add('interstate-selected', { 'line-color': cssColor('--selected'), 'line-width': width(2) });
-  for (const id of HIGHLIGHTS) setNamed(map, id, null);
+  for (const id of HIGHLIGHTS) setRoute(map, id, null);
   // Invisible and wide, to make thin lines easy to point at.
   addLine('interstate-hit', { 'line-opacity': 0, 'line-width': 14 });
 }
 
-function setNamed(map, id, name) {
-  map.setFilter(id, both(SOLID, name));
-  map.setFilter(`${id}-connectors`, both(DASHED, name));
+function setRoute(map, id, route) {
+  map.setFilter(id, both(SOLID, route));
+  map.setFilter(`${id}-connectors`, both(DASHED, route));
 }
 
 function addInteraction(map, onSelect) {
   const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10 });
   let hovered = null;
 
-  function hover(name) {
-    if (name === hovered) return;
-    hovered = name;
-    setNamed(map, 'interstate-hover', name);
+  function hover(route) {
+    if (route === hovered) return;
+    hovered = route;
+    setRoute(map, 'interstate-hover', route);
   }
 
   map.on('mousemove', 'interstate-hit', (event) => {
     // Prefer the interstate itself to a connector when both are under the pointer.
     const features = [...event.features].sort((a, b) => a.properties.connector - b.properties.connector);
-    const { name, connector } = features[0].properties;
+    const { route, label: routeLabel, connector } = features[0].properties;
     // Both carriageways often sit under the pointer; list every distinct one.
     const directions = new Set(
       features
-        .filter((f) => f.properties.name === name && f.properties.connector === connector)
+        .filter((f) => f.properties.route === route && f.properties.connector === connector)
         .map((f) => f.properties.direction),
     );
-    const label = `${name} ${[...directions].sort().join(' / ')}`;
-    hover(name);
+    const label = `${routeLabel} ${[...directions].sort().join(' / ')}`;
+    hover(route);
     map.getCanvas().style.cursor = 'pointer';
     popup
       .setLngLat(event.lngLat)
@@ -150,6 +151,6 @@ function addInteraction(map, onSelect) {
 
   map.on('click', (event) => {
     const [feature] = map.queryRenderedFeatures(event.point, { layers: ['interstate-hit'] });
-    onSelect(feature?.properties.name ?? null);
+    onSelect(feature?.properties.route ?? null);
   });
 }

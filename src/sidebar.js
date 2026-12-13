@@ -3,24 +3,26 @@ export function createSidebar(highways, { onSelect, onReset }) {
   const search = document.querySelector('#search');
 
   const buttons = new Map();
-  for (const { name } of highways) {
+  for (const { id, label } of highways) {
     const item = document.createElement('li');
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = name;
+    button.textContent = label;
     button.setAttribute('aria-pressed', 'false');
-    button.addEventListener('click', () => onSelect(name));
+    button.addEventListener('click', () => onSelect(id));
     item.append(button);
     list.append(item);
-    buttons.set(name, button);
+    buttons.set(id, { button, label });
   }
 
-  const normalize = (text) => text.toLowerCase().replace(/^interstate|[\s-]/g, '').replace(/^i(?=\d|$)/, '');
+  // "I-405 (OR)" becomes "405or", so "405", "i 405" and "405 or" all match it.
+  const normalize = (text) =>
+    text.toLowerCase().replace(/^interstate|[\s\-–()]/g, '').replace(/^i(?=\d|$)/, '');
 
   function filter() {
     const query = normalize(search.value);
-    for (const [name, button] of buttons) {
-      button.parentElement.hidden = !normalize(name).startsWith(query);
+    for (const { button, label } of buttons.values()) {
+      button.parentElement.hidden = !normalize(label).startsWith(query);
     }
   }
 
@@ -32,9 +34,9 @@ export function createSidebar(highways, { onSelect, onReset }) {
   });
 
   return {
-    setSelected(name) {
-      for (const [key, button] of buttons) button.setAttribute('aria-pressed', String(key === name));
-      buttons.get(name)?.scrollIntoView({ block: 'nearest' });
+    setSelected(route) {
+      for (const [id, { button }] of buttons) button.setAttribute('aria-pressed', String(id === route));
+      buttons.get(route)?.button.scrollIntoView({ block: 'nearest' });
     },
   };
 }

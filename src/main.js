@@ -17,24 +17,24 @@ async function start() {
   const [highways, map] = await Promise.all([
     loadHighways(),
     createMap({
-      onSelect: (name) => select(name),
+      onSelect: (route) => select(route),
       onError: (message) => (status.textContent = message),
     }),
   ]);
 
   const sidebar = createSidebar(highways, {
-    onSelect: (name) => select(name === selected ? null : name, { zoom: true }),
+    onSelect: (route) => select(route === selected ? null : route, { zoom: true }),
     onReset: () => {
       select(null);
       map.showAll();
     },
   });
 
-  function select(name, { zoom = false } = {}) {
-    selected = name;
-    sidebar.setSelected(name);
-    map.setSelected(name);
-    if (name && zoom) map.zoomTo(highways.find((h) => h.name === name).bounds);
+  function select(route, { zoom = false } = {}) {
+    selected = route;
+    sidebar.setSelected(route);
+    map.setSelected(route);
+    if (route && zoom) map.zoomTo(highways.find((h) => h.id === route).bounds);
   }
 
   if (status.textContent === 'Loading…') status.textContent = '';

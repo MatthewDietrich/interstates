@@ -1,6 +1,6 @@
 // Builds the files the map loads from the OpenInterstate CSVs:
 //   public/data/corridors.geojson  one feature per corridor (a highway in one direction)
-//   public/data/highways.json      one entry per highway name, with its bounds
+//   public/data/highways.json      one entry per route, with its label and bounds
 //
 // Geometry comes from corridor_edges.csv, the road segments actually tagged as the
 // interstate. The geometry_geojson column of corridors.csv misses some signed
@@ -10,6 +10,7 @@
 import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'csv-parse';
+import { groupRoutes } from './routes.mjs';
 
 const path = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const CORRIDORS_CSV = path('openinterstate/csv/corridors.csv');
@@ -46,6 +47,7 @@ const newestInput = Math.max(
   modified(CORRIDORS_CSV),
   modified(EDGES_CSV),
   modified(fileURLToPath(import.meta.url)),
+  modified(path('scripts/routes.mjs')),
 );
 if (Math.min(modified(CORRIDORS), modified(HIGHWAYS)) > newestInput && !process.argv.includes('--force')) {
   console.log('Map data is up to date.');
@@ -255,13 +257,19 @@ for await (const row of readCsv(EDGES_CSV)) {
   edgeCount++;
 }
 
-const features = [];
-const highways = new Map();
+const corridors = [];
 const fallbacks = [];
 let pointsIn = 0;
 let pointsOut = 0;
 let connectorCount = 0;
 let connectorKm = 0;
+
+const prepare = (line) => {
+  const simplified = simplify(line).map(([x, y]) => [round(x), round(y)]);
+  pointsIn += line.length;
+  pointsOut += simplified.length;
+  return simplified;
+};
 
 for await (const row of readCsv(CORRIDORS_CSV)) {
   const name = row.interstate_name;
@@ -275,58 +283,60 @@ for await (const row of readCsv(CORRIDORS_CSV)) {
     fallbacks.push(`${name} ${row.direction_code}`);
   }
 
-  const highway = highways.get(name) ?? { name, bounds: [Infinity, Infinity, -Infinity, -Infinity] };
-  highways.set(name, highway);
+  connectorCount += gaps.length;
+  for (const gap of gaps) for (let i = 1; i < gap.length; i++) connectorKm += kmBetween(gap[i - 1], gap[i]);
 
-  const prepare = (line) => {
-    const simplified = simplify(line).map(([x, y]) => [round(x), round(y)]);
-    pointsIn += line.length;
-    pointsOut += simplified.length;
-    const b = highway.bounds;
-    for (const [x, y] of simplified) {
-      b[0] = Math.min(b[0], x);
-      b[1] = Math.min(b[1], y);
-      b[2] = Math.max(b[2], x);
-      b[3] = Math.max(b[3], y);
-    }
-    return simplified;
-  };
-
-  const properties = {
+  corridors.push({
+    id: Number(row.corridor_id),
     name,
     direction: DIRECTIONS[row.direction_code] ?? row.direction_code,
-    // Three-digit interstates are spurs and loops of a main route.
-    kind: /^I-\d{3}/.test(name) ? 'auxiliary' : 'primary',
-  };
-
-  features.push({
-    type: 'Feature',
-    id: Number(row.corridor_id),
-    properties: { ...properties, connector: false },
-    geometry: { type: 'MultiLineString', coordinates: chain(lines).map(prepare) },
+    lines: chain(lines).map(prepare),
+    gaps: gaps.map(prepare),
   });
+}
 
-  if (gaps.length) {
-    connectorCount += gaps.length;
-    for (const gap of gaps) for (let i = 1; i < gap.length; i++) connectorKm += kmBetween(gap[i - 1], gap[i]);
+const routes = groupRoutes(corridors);
+
+const features = [];
+for (const route of routes) {
+  for (const corridor of route.members.map((i) => corridors[i])) {
+    const properties = {
+      route: route.id,
+      label: route.label,
+      name: corridor.name,
+      direction: corridor.direction,
+      // Three-digit interstates are spurs and loops of a main route.
+      kind: /^I-\d{3}/.test(corridor.name) ? 'auxiliary' : 'primary',
+    };
     features.push({
       type: 'Feature',
-      properties: { ...properties, connector: true },
-      geometry: { type: 'MultiLineString', coordinates: gaps.map(prepare) },
+      id: corridor.id,
+      properties: { ...properties, connector: false },
+      geometry: { type: 'MultiLineString', coordinates: corridor.lines },
     });
+    if (corridor.gaps.length) {
+      features.push({
+        type: 'Feature',
+        properties: { ...properties, connector: true },
+        geometry: { type: 'MultiLineString', coordinates: corridor.gaps },
+      });
+    }
   }
 }
 
-const sorted = [...highways.values()].sort((a, b) =>
-  a.name.localeCompare(b.name, 'en', { numeric: true }),
-);
+const highways = routes.map(({ id, name, label, bounds }) => ({
+  id,
+  name,
+  label,
+  bounds: bounds.map(round),
+}));
 
 mkdirSync(OUT_DIR, { recursive: true });
 writeFileSync(CORRIDORS, JSON.stringify({ type: 'FeatureCollection', features }));
-writeFileSync(HIGHWAYS, JSON.stringify(sorted));
+writeFileSync(HIGHWAYS, JSON.stringify(highways));
 
 console.log(
-  `${features.filter((f) => !f.properties.connector).length} corridors on ${sorted.length} highways ` +
+  `${corridors.length} corridors on ${highways.length} routes ` +
     `from ${edgeCount.toLocaleString()} edges; ` +
     `${connectorCount} connectors bridging gaps, ${Math.round(connectorKm).toLocaleString()} km; ` +
     `${pointsIn.toLocaleString()} -> ${pointsOut.toLocaleString()} points; ` +
