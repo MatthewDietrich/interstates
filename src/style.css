@@ -71,7 +71,25 @@ input:focus { outline: 2px solid #fff; outline-offset: 2px; }
 #details .summary { margin: 2px 0 8px; color: var(--muted); }
 #details .summary:empty { display: none; }
 .metros { margin: 0; padding: 0; list-style: none; }
-.metros li { display: flex; gap: 8px; justify-content: space-between; padding: 3px 0; border-top: 1px solid rgba(255, 255, 255, 0.2); }
+.metros li { border-top: 1px solid rgba(255, 255, 255, 0.2); }
+.metros button {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  width: 100%;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.metros button:hover { background: rgba(255, 255, 255, 0.15); }
+.metros button[aria-pressed='true'] { background: #fff; color: var(--sign); }
+.metros button[aria-pressed='true'] .population { color: inherit; }
+.metros button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 .metros li:first-child { border-top: 0; }
 .metros .population { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 

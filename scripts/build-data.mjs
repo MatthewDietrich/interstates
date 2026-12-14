@@ -1,6 +1,7 @@
 // Builds the files the map loads from the OpenInterstate CSVs:
 //   public/data/corridors.geojson  one feature per corridor (a highway in one direction)
 //   public/data/highways.json      one entry per route: label, bounds, metro areas
+//   public/data/metros.geojson     outlines of the metro areas any route passes through
 //
 // Geometry comes from corridor_edges.csv, the road segments actually tagged as the
 // interstate. The geometry_geojson column of corridors.csv misses some signed
@@ -24,6 +25,7 @@ const METRO_FILES = {
 const OUT_DIR = path('public/data');
 const CORRIDORS = path('public/data/corridors.geojson');
 const HIGHWAYS = path('public/data/highways.json');
+const METROS = path('public/data/metros.geojson');
 
 // Maximum distance (in degrees of latitude) a simplified line may stray from
 // the original. 0.00005° is about 5.5 m, far less than the gap between carriageways
@@ -57,7 +59,7 @@ const newestInput = Math.max(
   modified(path('scripts/metros.mjs')),
   ...Object.values(METRO_FILES).map(modified),
 );
-if (Math.min(modified(CORRIDORS), modified(HIGHWAYS)) > newestInput && !process.argv.includes('--force')) {
+if (Math.min(modified(CORRIDORS), modified(HIGHWAYS), modified(METROS)) > newestInput && !process.argv.includes('--force')) {
   console.log('Map data is up to date.');
   process.exit(0);
 }
@@ -332,20 +334,22 @@ for (const route of routes) {
   }
 }
 
-const metrosAlong = await loadMetros(METRO_FILES);
-if (!metrosAlong) console.warn('Census metro area files not found in census/; routes will have no metro areas. See README.md.');
+const metros = await loadMetros(METRO_FILES);
+if (!metros) console.warn('Census metro area files not found in census/; routes will have no metro areas. See README.md.');
 
 const highways = routes.map(({ id, name, label, bounds, lines }) => ({
   id,
   name,
   label,
   bounds: bounds.map(round),
-  metros: metrosAlong?.(lines) ?? [],
+  metros: metros?.along(lines) ?? [],
 }));
 
 mkdirSync(OUT_DIR, { recursive: true });
 writeFileSync(CORRIDORS, JSON.stringify({ type: 'FeatureCollection', features }));
 writeFileSync(HIGHWAYS, JSON.stringify(highways));
+const usedMetros = new Set(highways.flatMap((highway) => highway.metros.map((metro) => metro.id)));
+writeFileSync(METROS, JSON.stringify(metros?.outlines(usedMetros) ?? { type: 'FeatureCollection', features: [] }));
 
 console.log(
   `${corridors.length} corridors on ${highways.length} routes ` +

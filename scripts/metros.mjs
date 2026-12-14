@@ -21,8 +21,10 @@ async function readPopulations(file) {
   return populations;
 }
 
-// Returns metrosAlong(lines): [{ name, population }] in travel order, or null if
-// the Census files are missing.
+// Returns null if the Census files are missing, otherwise
+//   along(lines)    the metro areas lines pass through, in travel order:
+//                   [{ id, name, population, bounds }]
+//   outlines(ids)   a GeoJSON FeatureCollection of those metro areas' boundaries
 export async function loadMetros({ shp, dbf, populations: populationsCsv }) {
   if (![shp, dbf, populationsCsv].every(existsSync)) return null;
   const populations = await readPopulations(populationsCsv);
@@ -35,13 +37,16 @@ export async function loadMetros({ shp, dbf, populations: populationsCsv }) {
     const population = populations.get(properties.CBSAFP);
     if (properties.LSAD !== 'M1' || population === undefined) continue;
     const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
+    const bounds = bboxOf(polygons.flatMap((rings) => rings[0]));
     const metro = {
+      id: properties.CBSAFP,
       name: properties.NAME,
       population,
+      bounds: bounds.map((n) => Math.round(n * 1e4) / 1e4),
       polygons: polygons.map((rings) => ({ rings, bbox: bboxOf(rings[0]) })),
     };
     const index = metros.push(metro) - 1;
-    const [west, south, east, north] = bboxOf(polygons.flatMap((rings) => rings[0]));
+    const [west, south, east, north] = bounds;
     for (let x = Math.floor(west); x <= Math.floor(east); x++) {
       for (let y = Math.floor(south); y <= Math.floor(north); y++) {
         grid.set(cellKey(x, y), [...(grid.get(cellKey(x, y)) ?? []), index]);
@@ -60,9 +65,25 @@ export async function loadMetros({ shp, dbf, populations: populationsCsv }) {
     );
   };
 
-  return (lines) =>
-    areasAlong(lines, metroAt, MIN_METRO_KM).map((index) => ({
-      name: metros[index].name,
-      population: metros[index].population,
-    }));
+  const round = (n) => Math.round(n * 1e4) / 1e4;
+  return {
+    along: (lines) =>
+      areasAlong(lines, metroAt, MIN_METRO_KM).map((index) => {
+        const { id, name, population, bounds } = metros[index];
+        return { id, name, population, bounds };
+      }),
+    outlines: (ids) => ({
+      type: 'FeatureCollection',
+      features: metros
+        .filter((metro) => ids.has(metro.id))
+        .map(({ id, name, polygons }) => ({
+          type: 'Feature',
+          properties: { id, name },
+          geometry: {
+            type: 'MultiPolygon',
+            coordinates: polygons.map(({ rings }) => rings.map((ring) => ring.map((point) => point.map(round)))),
+          },
+        })),
+    }),
+  };
 }

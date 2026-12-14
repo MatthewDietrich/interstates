@@ -58,8 +58,10 @@ export async function createMap({ onSelect, onError }) {
     if (event.sourceId === 'interstates') onError('Could not load the highway routes.');
   });
 
+  addMetros(map);
   addRoutes(map);
   addInteraction(map, onSelect);
+  let metrosLoaded = false;
 
   return {
     setSelected(route) {
@@ -68,6 +70,15 @@ export async function createMap({ onSelect, onError }) {
         map.setPaintProperty(id, 'line-opacity', route ? 0.35 : 1);
       }
     },
+    // Outlines one metro area by its Census code, or none.
+    setMetro(id) {
+      if (id && !metrosLoaded) {
+        // Fetched on first use: most visits never outline a metro area.
+        map.getSource('metros').setData('/data/metros.geojson');
+        metrosLoaded = true;
+      }
+      for (const layer of ['metro-fill', 'metro-outline']) map.setFilter(layer, ['==', ['get', 'id'], id ?? '']);
+    },
     zoomTo([west, south, east, north]) {
       map.fitBounds([[west, south], [east, north]], { padding: 60, maxZoom: 12 });
     },
@@ -75,6 +86,28 @@ export async function createMap({ onSelect, onError }) {
       map.fitBounds(CONTIGUOUS_US, { padding: 24 });
     },
   };
+}
+
+function addMetros(map) {
+  map.addSource('metros', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  const firstLabel = map.getStyle().layers.find((layer) => layer.type === 'symbol')?.id;
+  const sign = cssColor('--sign');
+  const none = ['==', ['get', 'id'], ''];
+  map.addLayer(
+    { id: 'metro-fill', type: 'fill', source: 'metros', filter: none, paint: { 'fill-color': sign, 'fill-opacity': 0.08 } },
+    firstLabel,
+  );
+  map.addLayer(
+    {
+      id: 'metro-outline',
+      type: 'line',
+      source: 'metros',
+      filter: none,
+      layout: { 'line-join': 'round' },
+      paint: { 'line-color': sign, 'line-width': 2.5, 'line-dasharray': [3, 1.5] },
+    },
+    firstLabel,
+  );
 }
 
 function addRoutes(map) {

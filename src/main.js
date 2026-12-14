@@ -31,13 +31,19 @@ async function start() {
     },
   });
 
-  const details = createDetails();
+  const details = createDetails({
+    onSelectMetro: ({ id, bounds }) => {
+      map.setMetro(id);
+      map.zoomTo(bounds);
+    },
+  });
 
   function select(route, { zoom = false } = {}) {
     selected = route;
     const highway = highways.find((h) => h.id === route) ?? null;
     sidebar.setSelected(route);
     map.setSelected(route);
+    map.setMetro(null);
     details.show(highway);
     if (highway && zoom) map.zoomTo(highway.bounds);
   }
