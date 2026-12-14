@@ -33,8 +33,14 @@ async function start() {
 
   const details = createDetails({
     onSelectMetro: ({ id, bounds }) => {
+      map.setLandmark(null);
       map.setMetro(id);
       map.zoomTo(bounds);
+    },
+    onSelectLandmark: ({ id, point }) => {
+      map.setMetro(null);
+      map.setLandmark(id);
+      map.flyTo(point);
     },
   });
 
@@ -44,6 +50,7 @@ async function start() {
     sidebar.setSelected(route);
     map.setSelected(route);
     map.setMetro(null);
+    map.setLandmarks(highway?.landmarks ?? []);
     details.show(highway);
     if (highway && zoom) map.zoomTo(highway.bounds);
   }

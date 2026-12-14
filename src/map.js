@@ -61,6 +61,7 @@ export async function createMap({ onSelect, onError }) {
   addStateBorders(map);
   addMetros(map);
   addRoutes(map);
+  addLandmarks(map);
   addInteraction(map, onSelect);
   let metrosLoaded = false;
 
@@ -79,6 +80,25 @@ export async function createMap({ onSelect, onError }) {
         metrosLoaded = true;
       }
       for (const layer of ['metro-fill', 'metro-outline']) map.setFilter(layer, ['==', ['get', 'id'], id ?? '']);
+    },
+    // Marks the selected route's landmarks on the map.
+    setLandmarks(landmarks) {
+      map.getSource('landmarks').setData({
+        type: 'FeatureCollection',
+        features: landmarks.map(({ id, name, type, point }) => ({
+          type: 'Feature',
+          properties: { id, name, type },
+          geometry: { type: 'Point', coordinates: point },
+        })),
+      });
+      this.setLandmark(null);
+    },
+    // Picks out one of them, by Wikidata id, or none.
+    setLandmark(id) {
+      map.setFilter('landmark-selected', ['==', ['get', 'id'], id ?? '']);
+    },
+    flyTo(point) {
+      map.flyTo({ center: point, zoom: Math.max(map.getZoom(), 14) });
     },
     zoomTo([west, south, east, north]) {
       map.fitBounds([[west, south], [east, north]], { padding: 60, maxZoom: 12 });
@@ -164,6 +184,43 @@ function addRoutes(map) {
   addLine('interstate-hit', { 'line-opacity': 0, 'line-width': 14 });
 }
 
+function addLandmarks(map) {
+  map.addSource('landmarks', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  const firstLabel = map.getStyle().layers.find((layer) => layer.type === 'symbol')?.id;
+  const sign = cssColor('--sign');
+  const radius = (extra) => ['interpolate', ['linear'], ['zoom'], 4, 3.5 + extra, 12, 6 + extra];
+  map.addLayer(
+    {
+      id: 'landmarks',
+      type: 'circle',
+      source: 'landmarks',
+      paint: { 'circle-color': sign, 'circle-radius': radius(0), 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 },
+    },
+    firstLabel,
+  );
+  map.addLayer(
+    {
+      id: 'landmark-selected',
+      type: 'circle',
+      source: 'landmarks',
+      filter: ['==', ['get', 'id'], ''],
+      paint: { 'circle-color': '#fff', 'circle-radius': radius(3), 'circle-stroke-color': sign, 'circle-stroke-width': 3 },
+    },
+    firstLabel,
+  );
+
+  const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 8 });
+  map.on('mouseenter', 'landmarks', (event) => {
+    const { name, type } = event.features[0].properties;
+    map.getCanvas().style.cursor = 'default';
+    popup.setLngLat(event.features[0].geometry.coordinates).setText(`${name} (${type})`).addTo(map);
+  });
+  map.on('mouseleave', 'landmarks', () => {
+    map.getCanvas().style.cursor = '';
+    popup.remove();
+  });
+}
+
 function setRoute(map, id, route) {
   map.setFilter(id, both(SOLID, route));
   map.setFilter(`${id}-connectors`, both(DASHED, route));
@@ -180,6 +237,12 @@ function addInteraction(map, onSelect) {
   }
 
   map.on('mousemove', 'interstate-hit', (event) => {
+    // A landmark on the route has its own popup.
+    if (map.queryRenderedFeatures(event.point, { layers: ['landmarks'] }).length) {
+      hover(null);
+      popup.remove();
+      return;
+    }
     // Prefer the interstate itself to a connector when both are under the pointer.
     const features = [...event.features].sort((a, b) => a.properties.connector - b.properties.connector);
     const { route, label: routeLabel, connector } = features[0].properties;

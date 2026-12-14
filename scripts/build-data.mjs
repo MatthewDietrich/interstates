@@ -1,6 +1,6 @@
 // Builds the files the map loads from the OpenInterstate CSVs:
 //   public/data/corridors.geojson  one feature per corridor (a highway in one direction)
-//   public/data/highways.json      one entry per route: label, bounds, metro areas
+//   public/data/highways.json      one entry per route: label, bounds, metro areas, landmarks
 //   public/data/metros.geojson     outlines of the metro areas any route passes through
 //   public/data/states.geojson     borders between the contiguous states
 //
@@ -17,11 +17,13 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'csv-parse';
 import { groupRoutes, stateBorders } from './routes.mjs';
 import { loadMetros } from './metros.mjs';
+import { loadLandmarks } from './landmarks.mjs';
 
 const path = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const CORRIDORS_CSV = path('openinterstate/csv/corridors.csv');
 const EDGES_CSV = path('openinterstate/csv/corridor_edges.csv');
 const HAWAII_ALASKA = path('osm/hawaii-alaska.json');
+const LANDMARKS = path('wikidata/landmarks.json');
 const METRO_FILES = {
   shp: path('census/cb_2023_us_cbsa_5m.shp'),
   dbf: path('census/cb_2023_us_cbsa_5m.dbf'),
@@ -61,6 +63,8 @@ const newestInput = Math.max(
   modified(CORRIDORS_CSV),
   modified(EDGES_CSV),
   modified(HAWAII_ALASKA),
+  modified(LANDMARKS),
+  modified(path('scripts/landmarks.mjs')),
   modified(fileURLToPath(import.meta.url)),
   modified(path('scripts/routes.mjs')),
   modified(path('scripts/metros.mjs')),
@@ -356,6 +360,8 @@ for (const route of routes) {
 }
 
 const metros = await loadMetros(METRO_FILES);
+const landmarksAlong = loadLandmarks(LANDMARKS);
+if (!landmarksAlong) console.warn('No landmarks: run "npm run fetch-landmarks" to add them.');
 if (!metros) console.warn('Census metro area files not found in census/; routes will have no metro areas. See README.md.');
 
 const highways = routes.map(({ id, name, label, bounds, lines }) => ({
@@ -364,6 +370,7 @@ const highways = routes.map(({ id, name, label, bounds, lines }) => ({
   label,
   bounds: bounds.map(round),
   metros: metros?.along(lines) ?? [],
+  landmarks: landmarksAlong?.(lines) ?? [],
 }));
 
 mkdirSync(OUT_DIR, { recursive: true });

@@ -10,3 +10,6 @@ census/
 
 # Hawaii and Alaska interstates fetched from OpenStreetMap; see README.md.
 osm/
+
+# Landmarks fetched from Wikidata; see README.md.
+wikidata/
