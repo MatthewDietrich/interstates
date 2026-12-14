@@ -8,6 +8,7 @@
   },
   "scripts": {
     "data": "node scripts/build-data.mjs",
+    "fetch-osm": "node scripts/fetch-osm.mjs",
     "predev": "npm run data",
     "dev": "vite",
     "prebuild": "npm run data",

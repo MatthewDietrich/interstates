@@ -8,7 +8,10 @@
 // stretches (the west side of I-820, I-410 in San Antonio), and bridges gaps in a
 // route along other roads (I-85 along US-29 near Danville, unfinished I-69C).
 // Those bridges are kept as separate "connector" features, drawn dashed.
-import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+//
+// Hawaii's and Alaska's interstates are not in the release. If osm/hawaii-alaska.json
+// exists (from `npm run fetch-osm`), they are added from it.
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'csv-parse';
 import { groupRoutes } from './routes.mjs';
@@ -17,6 +20,7 @@ import { loadMetros } from './metros.mjs';
 const path = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const CORRIDORS_CSV = path('openinterstate/csv/corridors.csv');
 const EDGES_CSV = path('openinterstate/csv/corridor_edges.csv');
+const HAWAII_ALASKA = path('osm/hawaii-alaska.json');
 const METRO_FILES = {
   shp: path('census/cb_2023_us_cbsa_5m.shp'),
   dbf: path('census/cb_2023_us_cbsa_5m.dbf'),
@@ -54,6 +58,7 @@ const modified = (file) => (existsSync(file) ? statSync(file).mtimeMs : 0);
 const newestInput = Math.max(
   modified(CORRIDORS_CSV),
   modified(EDGES_CSV),
+  modified(HAWAII_ALASKA),
   modified(fileURLToPath(import.meta.url)),
   modified(path('scripts/routes.mjs')),
   modified(path('scripts/metros.mjs')),
@@ -305,6 +310,20 @@ for await (const row of readCsv(CORRIDORS_CSV)) {
   });
 }
 
+// Interstates outside the release, from OpenStreetMap. Each relation is one
+// direction of a route, or both directions for those without a direction tag.
+const extras = existsSync(HAWAII_ALASKA) ? JSON.parse(readFileSync(HAWAII_ALASKA, 'utf8')).routes : [];
+if (!extras.length) console.warn('No Hawaii or Alaska routes: run "npm run fetch-osm" to add them.');
+extras.forEach(({ name, direction, lines }, i) => {
+  corridors.push({
+    id: 1_000_000 + i,
+    name,
+    direction: direction ?? '',
+    lines: chain(lines.filter((line) => line.length > 1)).map(prepare),
+    gaps: [],
+  });
+});
+
 const routes = groupRoutes(corridors);
 
 const features = [];
@@ -315,8 +334,8 @@ for (const route of routes) {
       label: route.label,
       name: corridor.name,
       direction: corridor.direction,
-      // Three-digit interstates are spurs and loops of a main route.
-      kind: /^I-\d{3}/.test(corridor.name) ? 'auxiliary' : 'primary',
+      // Three-digit interstates are spurs and loops of a main route (H-201 too).
+      kind: /^[A-Z]+-\d{3}/.test(corridor.name) ? 'auxiliary' : 'primary',
     };
     features.push({
       type: 'Feature',

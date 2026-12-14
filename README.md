@@ -11,6 +11,8 @@ The map is built from an OpenInterstate release (`release-2026-07-13-gha-33`), w
 - `openinterstate/csv/corridors.csv`
 - `openinterstate/csv/corridor_edges.csv`
 
+The release has no interstates in Hawaii or Alaska. `npm run fetch-osm` downloads them from OpenStreetMap (via the Overpass API) into `osm/hawaii-alaska.json`, also not checked in: Hawaii's H-1, H-2, H-3 and H-201, and Alaska's unsigned A-1 to A-4. Without it the map builds without them. Puerto Rico's unsigned interstates (PRI-1 to PRI-3) aren't tagged as interstates in OpenStreetMap, so they're not included.
+
 Metro areas come from two US Census Bureau files, also not checked in. Put them in `census/`, unzipping the boundaries:
 
 - [`cb_2023_us_cbsa_5m.zip`](https://www2.census.gov/geo/tiger/GENZ2023/shp/cb_2023_us_cbsa_5m.zip) (metropolitan area boundaries; the build reads its `.shp` and `.dbf`)

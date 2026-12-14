@@ -165,9 +165,10 @@ function addInteraction(map, onSelect) {
     const directions = new Set(
       features
         .filter((f) => f.properties.route === route && f.properties.connector === connector)
-        .map((f) => f.properties.direction),
+        .map((f) => f.properties.direction)
+        .filter(Boolean),
     );
-    const label = `${routeLabel} ${[...directions].sort().join(' / ')}`;
+    const label = `${routeLabel} ${[...directions].sort().join(' / ')}`.trim();
     hover(route);
     map.getCanvas().style.cursor = 'pointer';
     popup

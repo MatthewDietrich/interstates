@@ -7,3 +7,6 @@ openinterstate/
 
 # Census metro area boundaries and population estimates; see README.md.
 census/
+
+# Hawaii and Alaska interstates fetched from OpenStreetMap; see README.md.
+osm/
