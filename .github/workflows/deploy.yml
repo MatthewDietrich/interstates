@@ -1,0 +1,69 @@
+# Builds the site and uploads it to S3 on every push to main, or on demand.
+#
+# The source data is too large for git, so the build downloads it from S3
+# first. README.md ("Deploying") lists the repository variables to set and the
+# AWS role this signs in as.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A newer push replaces a deploy that hasn't finished.
+concurrency:
+  group: deploy
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  id-token: write # to sign in to AWS with GitHub's OIDC token, no stored keys
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SOURCE_DATA_URI: ${{ vars.SOURCE_DATA_URI }}
+      SITE_BUCKET: ${{ vars.SITE_BUCKET }}
+      CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - run: npm ci
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Download source data
+        run: |
+          # Only the data folders, so nothing in the bucket can overwrite code.
+          aws s3 sync "${SOURCE_DATA_URI%/}/" . --no-progress --exclude "*" \
+            --include "openinterstate/*" --include "census/*" \
+            --include "osm/*" --include "wikidata/*"
+          # The build skips missing optional data with only a warning, which
+          # would quietly deploy a map without metro areas or landmarks.
+          missing=0
+          for file in \
+            openinterstate/csv/corridors.csv \
+            openinterstate/csv/corridor_edges.csv \
+            census/cb_2023_us_cbsa_5m.shp \
+            census/cb_2023_us_cbsa_5m.dbf \
+            census/cbsa-est2024-alldata.csv \
+            osm/hawaii-alaska.json \
+            wikidata/landmarks.json
+          do
+            [ -f "$file" ] || { echo "::error::$file is missing from $SOURCE_DATA_URI"; missing=1; }
+          done
+          exit $missing
+
+      - run: npm run build
+
+      - name: Upload to S3
+        run: bash scripts/deploy.sh "$SITE_BUCKET" "$CLOUDFRONT_DISTRIBUTION_ID"

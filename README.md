@@ -36,3 +36,63 @@ npm run dev
 ```
 
 `npm run build` writes a static site to `dist/`.
+
+## Deploying
+
+`.github/workflows/deploy.yml` builds the site and uploads it to S3 on every
+push to `main`, and can be run by hand from the Actions tab. The source data
+isn't in git, so the workflow downloads it from S3 before building.
+`scripts/deploy.sh` does the upload and can also be run locally after
+`npm run build`.
+
+One-time setup in AWS:
+
+1. **Site bucket**, served through CloudFront (or S3 static website hosting).
+2. **Source data**, copied to S3 with the same folder layout as here. Only the
+   files the build reads are needed:
+
+   ```sh
+   aws s3 sync . s3://SOURCE-BUCKET/interstate-source --exclude "*" \
+     --include "openinterstate/csv/corridors.csv" \
+     --include "openinterstate/csv/corridor_edges.csv" \
+     --include "census/cb_2023_us_cbsa_5m.*" \
+     --include "census/cbsa-est2024-alldata.csv" \
+     --include "osm/*" --include "wikidata/*"
+   ```
+
+   Run it again after `npm run fetch-osm` or `npm run fetch-landmarks`, or a
+   new OpenInterstate release, to deploy the new data.
+3. **GitHub sign-in**: add `token.actions.githubusercontent.com` as an IAM
+   OIDC identity provider (audience `sts.amazonaws.com`), then a role that
+   trusts it for this repository's `main` branch only:
+
+   ```json
+   "Condition": {
+     "StringEquals": {
+       "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+       "token.actions.githubusercontent.com:sub": "repo:MatthewDietrich/interstates:ref:refs/heads/main"
+     }
+   }
+   ```
+
+   Running the workflow by hand from another branch will be refused.
+   The role needs:
+   - `s3:ListBucket` and `s3:GetObject` on the source data;
+   - `s3:ListBucket`, `s3:PutObject` and `s3:DeleteObject` on the site bucket;
+   - `cloudfront:CreateInvalidation` on the distribution, if there is one.
+
+Then set these repository variables (Settings → Secrets and variables →
+Actions → Variables; none of them is secret):
+
+| Variable | Example |
+| --- | --- |
+| `AWS_ROLE_ARN` | `arn:aws:iam::123456789012:role/interstate-deploy` |
+| `AWS_REGION` | `us-east-1` |
+| `SITE_BUCKET` | `interstate-site` |
+| `SOURCE_DATA_URI` | `s3://SOURCE-BUCKET/interstate-source` |
+| `CLOUDFRONT_DISTRIBUTION_ID` | `E1ABCDEF2GHIJ` (optional) |
+
+Without `CLOUDFRONT_DISTRIBUTION_ID` the deploy skips the CloudFront
+invalidation. The data files and `index.html` are sent with `no-cache`, so
+CloudFront revalidates them anyway; the invalidation just makes the new
+version show up at once.
