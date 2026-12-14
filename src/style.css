@@ -3,7 +3,7 @@
   --auxiliary: #0f8a7e;
   --selected: #d6322d;
   /* The interface is styled like a guide sign: white on highway green. */
-  --sign: rgb(0, 153, 0);
+  --sign: rgb(0, 136, 48);
   --line: rgba(255, 255, 255, 0.35);
   --muted: rgba(255, 255, 255, 0.82);
   --font: 'Jockey One', system-ui, sans-serif;
