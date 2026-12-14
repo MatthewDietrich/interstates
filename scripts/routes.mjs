@@ -29,7 +29,7 @@ const ABBREVIATIONS = {
   Wisconsin: 'WI', Wyoming: 'WY',
 };
 
-const kmBetween = ([x1, y1], [x2, y2]) =>
+export const kmBetween = ([x1, y1], [x2, y2]) =>
   Math.hypot((x2 - x1) * Math.cos((y1 * Math.PI) / 180), y2 - y1) * 111.2;
 
 function loadStates() {
@@ -42,7 +42,7 @@ function loadStates() {
   });
 }
 
-function bboxOf(points) {
+export function bboxOf(points) {
   const b = [Infinity, Infinity, -Infinity, -Infinity];
   for (const [x, y] of points) {
     b[0] = Math.min(b[0], x);
@@ -53,7 +53,7 @@ function bboxOf(points) {
   return b;
 }
 
-function inRing([x, y], ring) {
+export function inRing([x, y], ring) {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const [xi, yi] = ring[i];
@@ -73,33 +73,36 @@ function stateAt(point, states) {
   return hit?.code;
 }
 
-// The states a set of lines runs through, west to east for a route that is wider
-// than it is tall, otherwise north to south.
-function statesAlong(lines, states) {
+// The areas a set of lines runs through, as named by areaAt(point), with at least
+// minKm of line in each. Ordered west to east for lines that are wider than they
+// are tall, otherwise north to south.
+export function areasAlong(lines, areaAt, minKm) {
   const found = new Map();
   for (const line of lines) {
     for (let i = 1; i < line.length; i++) {
       const km = kmBetween(line[i - 1], line[i]);
       const mid = [(line[i - 1][0] + line[i][0]) / 2, (line[i - 1][1] + line[i][1]) / 2];
-      const code = stateAt(mid, states);
-      if (!code) continue;
-      const s = found.get(code) ?? { code, km: 0, x: 0, y: 0 };
-      s.km += km;
-      s.x += mid[0] * km;
-      s.y += mid[1] * km;
-      found.set(code, s);
+      const key = areaAt(mid);
+      if (key === undefined) continue;
+      const a = found.get(key) ?? { key, km: 0, x: 0, y: 0 };
+      a.km += km;
+      a.x += mid[0] * km;
+      a.y += mid[1] * km;
+      found.set(key, a);
     }
   }
   const [west, south, east, north] = bboxOf(lines.flat());
   const wide = kmBetween([west, south], [east, south]) > kmBetween([west, south], [west, north]);
   return [...found.values()]
-    .filter((s) => s.km >= MIN_STATE_KM)
+    .filter((a) => a.km >= minKm)
     .sort((a, b) => (wide ? a.x / a.km - b.x / b.km : b.y / b.km - a.y / a.km))
-    .map((s) => s.code);
+    .map((a) => a.key);
 }
 
+const statesAlong = (lines, states) => areasAlong(lines, (point) => stateAt(point, states), MIN_STATE_KM);
+
 // corridors: [{ name, lines }]. Returns one route per group, each
-// { id, name, label, bounds, members } where members indexes into corridors.
+// { id, name, label, bounds, lines, members } where members indexes into corridors.
 export function groupRoutes(corridors) {
   const cellsOf = (lines) => {
     const cells = new Set();
@@ -139,7 +142,7 @@ export function groupRoutes(corridors) {
       // Long routes are labelled by their ends: I-84 (PA–MA), not (PA–NY–CT–MA).
       const shown = codes.length > 3 ? [codes[0], codes.at(-1)] : codes;
       const label = shown.length ? `${name} (${shown.join('–')})` : name;
-      routes.push({ name, label, bounds: bboxOf(lines.flat()), members: group });
+      routes.push({ name, label, bounds: bboxOf(lines.flat()), lines, members: group });
     }
   }
 

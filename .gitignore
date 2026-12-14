@@ -4,3 +4,6 @@ public/data/
 
 # Source data from an OpenInterstate release; see README.md.
 openinterstate/
+
+# Census metro area boundaries and population estimates; see README.md.
+census/

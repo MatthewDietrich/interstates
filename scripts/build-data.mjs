@@ -1,6 +1,6 @@
 // Builds the files the map loads from the OpenInterstate CSVs:
 //   public/data/corridors.geojson  one feature per corridor (a highway in one direction)
-//   public/data/highways.json      one entry per route, with its label and bounds
+//   public/data/highways.json      one entry per route: label, bounds, metro areas
 //
 // Geometry comes from corridor_edges.csv, the road segments actually tagged as the
 // interstate. The geometry_geojson column of corridors.csv misses some signed
@@ -11,10 +11,16 @@ import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from
 import { fileURLToPath } from 'node:url';
 import { parse } from 'csv-parse';
 import { groupRoutes } from './routes.mjs';
+import { loadMetros } from './metros.mjs';
 
 const path = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const CORRIDORS_CSV = path('openinterstate/csv/corridors.csv');
 const EDGES_CSV = path('openinterstate/csv/corridor_edges.csv');
+const METRO_FILES = {
+  shp: path('census/cb_2023_us_cbsa_5m.shp'),
+  dbf: path('census/cb_2023_us_cbsa_5m.dbf'),
+  populations: path('census/cbsa-est2024-alldata.csv'),
+};
 const OUT_DIR = path('public/data');
 const CORRIDORS = path('public/data/corridors.geojson');
 const HIGHWAYS = path('public/data/highways.json');
@@ -48,6 +54,8 @@ const newestInput = Math.max(
   modified(EDGES_CSV),
   modified(fileURLToPath(import.meta.url)),
   modified(path('scripts/routes.mjs')),
+  modified(path('scripts/metros.mjs')),
+  ...Object.values(METRO_FILES).map(modified),
 );
 if (Math.min(modified(CORRIDORS), modified(HIGHWAYS)) > newestInput && !process.argv.includes('--force')) {
   console.log('Map data is up to date.');
@@ -324,11 +332,15 @@ for (const route of routes) {
   }
 }
 
-const highways = routes.map(({ id, name, label, bounds }) => ({
+const metrosAlong = await loadMetros(METRO_FILES);
+if (!metrosAlong) console.warn('Census metro area files not found in census/; routes will have no metro areas. See README.md.');
+
+const highways = routes.map(({ id, name, label, bounds, lines }) => ({
   id,
   name,
   label,
   bounds: bounds.map(round),
+  metros: metrosAlong?.(lines) ?? [],
 }));
 
 mkdirSync(OUT_DIR, { recursive: true });

@@ -14,6 +14,11 @@
         <input id="search" type="search" placeholder="Find a highway, e.g. 95" aria-label="Find a highway" autocomplete="off" />
       </header>
       <ul id="highways"></ul>
+      <section id="details" aria-live="polite" hidden>
+        <h2></h2>
+        <p class="summary"></p>
+        <ol class="metros"></ol>
+      </section>
       <p id="status" role="status">Loading…</p>
       <footer>
         <span class="key primary">Primary</span>

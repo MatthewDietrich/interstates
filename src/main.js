@@ -2,6 +2,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import { createMap } from './map.js';
 import { createSidebar } from './sidebar.js';
+import { createDetails } from './details.js';
 
 const status = document.querySelector('#status');
 let selected = null;
@@ -30,11 +31,15 @@ async function start() {
     },
   });
 
+  const details = createDetails();
+
   function select(route, { zoom = false } = {}) {
     selected = route;
+    const highway = highways.find((h) => h.id === route) ?? null;
     sidebar.setSelected(route);
     map.setSelected(route);
-    if (route && zoom) map.zoomTo(highways.find((h) => h.id === route).bounds);
+    details.show(highway);
+    if (highway && zoom) map.zoomTo(highway.bounds);
   }
 
   if (status.textContent === 'Loading…') status.textContent = '';

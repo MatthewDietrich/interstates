@@ -19,6 +19,7 @@
   },
   "devDependencies": {
     "csv-parse": "^7.0.3",
+    "shapefile": "^0.6.6",
     "topojson-client": "^3.1.0",
     "us-atlas": "^3.0.1",
     "vite": "^6.4.6"

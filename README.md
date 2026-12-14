@@ -2,7 +2,7 @@
 
 An interactive map of the US interstate highways, built with [Vite](https://vite.dev) and [MapLibre GL JS](https://maplibre.org).
 
-Primary routes and three-digit spurs and loops are drawn in different colors. Dashed lines mark gaps where a route continues on other roads, such as stretches not yet built or signed as interstate. Hover a route to see its name and direction; click it, or pick it in the sidebar, to highlight it.
+Primary routes and three-digit spurs and loops are drawn in different colors. Dashed lines mark gaps where a route continues on other roads, such as stretches not yet built or signed as interstate. Hover a route to see its name and direction; click it, or pick it in the sidebar, to highlight it and list the metropolitan areas it passes through.
 
 ## Data
 
@@ -11,9 +11,16 @@ The map is built from an OpenInterstate release (`release-2026-07-13-gha-33`), w
 - `openinterstate/csv/corridors.csv`
 - `openinterstate/csv/corridor_edges.csv`
 
+Metro areas come from two US Census Bureau files, also not checked in. Put them in `census/`, unzipping the boundaries:
+
+- [`cb_2023_us_cbsa_5m.zip`](https://www2.census.gov/geo/tiger/GENZ2023/shp/cb_2023_us_cbsa_5m.zip) (metropolitan area boundaries; the build reads its `.shp` and `.dbf`)
+- [`cbsa-est2024-alldata.csv`](https://www2.census.gov/programs-surveys/popest/datasets/2020-2024/metro/totals/cbsa-est2024-alldata.csv) (2024 population estimates)
+
+Without them the map still builds, with no metro areas.
+
 `npm run data` converts them into `public/data/`. It runs automatically before `dev` and `build`, and skips the work when the output is up to date (`node scripts/build-data.mjs --force` rebuilds anyway).
 
-Highway data © OpenStreetMap contributors. Basemap by [OpenFreeMap](https://openfreemap.org).
+Highway data © OpenStreetMap contributors. Metro areas: US Census Bureau. Basemap by [OpenFreeMap](https://openfreemap.org).
 
 ## Running
 
