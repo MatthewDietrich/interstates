@@ -64,13 +64,32 @@ const KINDS = {
   historic: { 'National Historic Landmark': 'Q624232' },
 };
 
+// Famous places that none of the classes above reach, always kept whatever
+// their sitelinks: [Wikidata id, kind, type shown in the app].
+const EXTRA = [
+  ['Q390306', 'monument', 'historic bell'], // Liberty Bell, classed as a bell
+];
+
 // Classes match their subclasses up to two levels down too, so "dam" finds
 // Hoover Dam, an arch-gravity dam.
 const query = (id, property) => `
 SELECT ?item ?label ?coord ?sitelinks WHERE {
   ?item ${property === 'P31' ? 'wdt:P31/wdt:P279?/wdt:P279?' : `wdt:${property}`} wd:${id}; wdt:P17 wd:Q30; wdt:P625 ?coord; wikibase:sitelinks ?sitelinks.
   FILTER(?sitelinks >= ${MIN_SITELINKS})
-  ?item rdfs:label ?label. FILTER(LANG(?label) = "en")
+  ${LABEL}
+}`;
+
+// Some items, Hoover Dam among them, keep their name only as a language-neutral
+// ("mul") label, so fall back to that when there is no English one.
+const LABEL = `OPTIONAL { ?item rdfs:label ?en. FILTER(LANG(?en) = "en") }
+  OPTIONAL { ?item rdfs:label ?mul. FILTER(LANG(?mul) = "mul") }
+  BIND(COALESCE(?en, ?mul) AS ?label) FILTER(BOUND(?label))`;
+
+const extraQuery = (ids) => `
+SELECT ?item ?label ?coord ?sitelinks WHERE {
+  VALUES ?item { ${ids.map((id) => `wd:${id}`).join(' ')} }
+  ?item wdt:P625 ?coord; wikibase:sitelinks ?sitelinks.
+  ${LABEL}
 }`;
 
 // The query service is shared and throttles busy clients, so go one query at a
@@ -97,31 +116,47 @@ async function run(sparql, attempts = 4) {
 
 const POINT = /^Point\(([-\d.e]+) ([-\d.e]+)\)$/;
 const landmarks = new Map();
+// Adds the rows not already held and returns how many were new.
+function add(rows, kindOf, typeOf) {
+  let added = 0;
+  for (const row of rows) {
+    const qid = row.item.value.split('/').pop();
+    const point = POINT.exec(row.coord.value);
+    // Some items carry several coordinates; the first is enough.
+    if (!point || landmarks.has(qid)) continue;
+    landmarks.set(qid, {
+      id: qid,
+      name: row.label.value,
+      kind: kindOf(qid),
+      type: typeOf(qid),
+      sitelinks: Number(row.sitelinks.value),
+      point: [Number(point[1]), Number(point[2])],
+    });
+    added++;
+  }
+  return added;
+}
+
+const extras = new Map(EXTRA.map(([id, kind, type]) => [id, { kind, type }]));
+const extraRows = await run(extraQuery([...extras.keys()]));
+add(extraRows, (id) => extras.get(id).kind, (id) => extras.get(id).type);
+console.log(`extras: ${extras.size} listed, ${landmarks.size} found`);
+
 for (const [kind, classes] of Object.entries(KINDS)) {
   for (const [className, id] of Object.entries(classes)) {
-    const rows = await run(query(id, kind === 'historic' ? 'P1435' : 'P31'));
-    let added = 0;
-    for (const row of rows) {
-      const qid = row.item.value.split('/').pop();
-      const point = POINT.exec(row.coord.value);
-      // Some items carry several coordinates; the first is enough.
-      if (!point || landmarks.has(qid)) continue;
-      landmarks.set(qid, {
-        id: qid,
-        name: row.label.value,
-        kind,
-        type: className,
-        sitelinks: Number(row.sitelinks.value),
-        point: [Number(point[1]), Number(point[2])],
-      });
-      added++;
-    }
-    console.log(`${className}: ${rows.length} found, ${added} new`);
     await new Promise((resolve) => setTimeout(resolve, 1000));
+    const rows = await run(query(id, kind === 'historic' ? 'P1435' : 'P31'));
+    const added = add(rows, () => kind, () => className);
+    console.log(`${className}: ${rows.length} found, ${added} new`);
   }
 }
 
-const best = [...landmarks.values()].sort((a, b) => b.sitelinks - a.sitelinks).slice(0, LIMIT);
+// The extras are kept whatever their sitelinks; the rest compete for the LIMIT.
+const ranked = [...landmarks.values()].sort((a, b) => b.sitelinks - a.sitelinks);
+const best = [
+  ...ranked.filter((l) => extras.has(l.id)),
+  ...ranked.filter((l) => !extras.has(l.id)).slice(0, LIMIT - extras.size),
+].sort((a, b) => b.sitelinks - a.sitelinks);
 mkdirSync(new URL('./', OUT), { recursive: true });
 writeFileSync(OUT, JSON.stringify({ fetched: new Date().toISOString(), source: 'Wikidata', landmarks: best }));
 console.log(`Kept the ${best.length} best known of ${landmarks.size}; fewest sitelinks kept: ${best.at(-1)?.sitelinks}.`);
