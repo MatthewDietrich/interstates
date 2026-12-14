@@ -58,6 +58,7 @@ export async function createMap({ onSelect, onError }) {
     if (event.sourceId === 'interstates') onError('Could not load the highway routes.');
   });
 
+  addStateBorders(map);
   addMetros(map);
   addRoutes(map);
   addInteraction(map, onSelect);
@@ -86,6 +87,27 @@ export async function createMap({ onSelect, onError }) {
       map.fitBounds(CONTIGUOUS_US, { padding: 24 });
     },
   };
+}
+
+// Thin borders between the lower 48 states. They fade out by zoom 9, where the
+// basemap's own, more detailed state and county lines take over.
+function addStateBorders(map) {
+  map.addSource('states', { type: 'geojson', data: '/data/states.geojson' });
+  const firstLabel = map.getStyle().layers.find((layer) => layer.type === 'symbol')?.id;
+  map.addLayer(
+    {
+      id: 'state-borders',
+      type: 'line',
+      source: 'states',
+      layout: { 'line-join': 'round' },
+      paint: {
+        'line-color': '#a7acb2',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 3, 0.9, 8, 1.4],
+        'line-opacity': ['interpolate', ['linear'], ['zoom'], 7, 1, 9, 0],
+      },
+    },
+    firstLabel,
+  );
 }
 
 function addMetros(map) {

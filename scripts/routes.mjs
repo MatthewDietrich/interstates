@@ -3,7 +3,7 @@
 // by unrelated highways: I-405 is in Portland, Seattle and Los Angeles.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { feature } from 'topojson-client';
+import { feature, mesh } from 'topojson-client';
 
 // Corridors of one number belong to the same route when they come within one
 // or two grid cells of each other. 1/5° is about 22 km north-south: far closer
@@ -32,9 +32,27 @@ const ABBREVIATIONS = {
 export const kmBetween = ([x1, y1], [x2, y2]) =>
   Math.hypot((x2 - x1) * Math.cos((y1 * Math.PI) / 180), y2 - y1) * 111.2;
 
-function loadStates() {
+function readStatesTopology() {
   const require = createRequire(import.meta.url);
-  const topology = JSON.parse(readFileSync(require.resolve('us-atlas/states-10m.json'), 'utf8'));
+  return JSON.parse(readFileSync(require.resolve('us-atlas/states-10m.json'), 'utf8'));
+}
+
+// The borders between neighbouring states, as GeoJSON. Only the lower 48 share
+// borders, so coasts, Alaska and Hawaii are left out, and so are the borders
+// with Canada and Mexico, which the basemap draws.
+export function stateBorders() {
+  const topology = readStatesTopology();
+  const round = (n) => Math.round(n * 1e4) / 1e4;
+  const borders = mesh(topology, topology.objects.states, (a, b) => a !== b);
+  return {
+    type: 'Feature',
+    properties: {},
+    geometry: { ...borders, coordinates: borders.coordinates.map((line) => line.map((point) => point.map(round))) },
+  };
+}
+
+function loadStates() {
+  const topology = readStatesTopology();
   return feature(topology, topology.objects.states).features.flatMap(({ properties, geometry }) => {
     const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
     const code = ABBREVIATIONS[properties.name];
