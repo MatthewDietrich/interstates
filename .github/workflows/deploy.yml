@@ -43,10 +43,11 @@ jobs:
 
       - name: Download source data
         run: |
-          # Only the data folders, so nothing in the bucket can overwrite code.
-          aws s3 sync "${SOURCE_DATA_URI%/}/" . --no-progress --exclude "*" \
-            --include "openinterstate/*" --include "census/*" \
-            --include "osm/*" --include "wikidata/*"
+          source="${SOURCE_DATA_URI%/}"
+          # Each data folder by name, so nothing in the bucket can overwrite code.
+          for folder in openinterstate census osm wikidata; do
+            aws s3 sync "$source/$folder" "$folder" --no-progress
+          done
           # The build skips missing optional data with only a warning, which
           # would quietly deploy a map without metro areas or landmarks.
           missing=0
@@ -59,9 +60,13 @@ jobs:
             osm/hawaii-alaska.json \
             wikidata/landmarks.json
           do
-            [ -f "$file" ] || { echo "::error::$file is missing from $SOURCE_DATA_URI"; missing=1; }
+            [ -f "$file" ] || { echo "::error::$file is missing from $source"; missing=1; }
           done
-          exit $missing
+          if [ "$missing" = 1 ]; then
+            echo "Files under $source/ (they should be at the paths above, relative to it):"
+            aws s3 ls "$source/" --recursive | head -50
+            exit 1
+          fi
 
       - run: npm run build
 
