@@ -49,7 +49,7 @@ jobs:
             aws s3 sync "$source/$folder" "$folder" --no-progress
           done
           # The build skips missing optional data with only a warning, which
-          # would quietly deploy a map without metro areas or landmarks.
+          # would quietly deploy a map without metro areas, route ends or landmarks.
           missing=0
           for file in \
             openinterstate/csv/corridors.csv \
@@ -57,6 +57,8 @@ jobs:
             census/cb_2023_us_cbsa_5m.shp \
             census/cb_2023_us_cbsa_5m.dbf \
             census/cbsa-est2024-alldata.csv \
+            census/cb_2023_us_place_500k.shp \
+            census/cb_2023_us_place_500k.dbf \
             osm/hawaii-alaska.json \
             wikidata/landmarks.json
           do

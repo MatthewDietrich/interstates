@@ -29,6 +29,9 @@ const ABBREVIATIONS = {
   Wisconsin: 'WI', Wyoming: 'WY',
 };
 
+// State names by postal code.
+export const STATE_NAMES = Object.fromEntries(Object.entries(ABBREVIATIONS).map(([name, code]) => [code, name]));
+
 export const kmBetween = ([x1, y1], [x2, y2]) =>
   Math.hypot((x2 - x1) * Math.cos((y1 * Math.PI) / 180), y2 - y1) * 111.2;
 
@@ -92,9 +95,9 @@ function stateAt(point, states) {
 }
 
 // The areas a set of lines runs through, as named by areaAt(point), with at least
-// minKm of line in each. Ordered west to east for lines that are wider than they
-// are tall, otherwise north to south.
-export function areasAlong(lines, areaAt, minKm) {
+// minKm of line in each: [{ key, km }]. Ordered west to east for lines that are
+// wider than they are tall, otherwise north to south.
+export function kmAlong(lines, areaAt, minKm) {
   const found = new Map();
   for (const line of lines) {
     for (let i = 1; i < line.length; i++) {
@@ -114,13 +117,18 @@ export function areasAlong(lines, areaAt, minKm) {
   return [...found.values()]
     .filter((a) => a.km >= minKm)
     .sort((a, b) => (wide ? a.x / a.km - b.x / b.km : b.y / b.km - a.y / a.km))
-    .map((a) => a.key);
+    .map(({ key, km }) => ({ key, km }));
 }
 
-const statesAlong = (lines, states) => areasAlong(lines, (point) => stateAt(point, states), MIN_STATE_KM);
+// The same, as keys only.
+export const areasAlong = (lines, areaAt, minKm) => kmAlong(lines, areaAt, minKm).map((a) => a.key);
+
+const stateKmAlong = (lines, states) => kmAlong(lines, (point) => stateAt(point, states), MIN_STATE_KM);
 
 // corridors: [{ name, lines }]. Returns one route per group, each
-// { id, name, label, bounds, lines, members } where members indexes into corridors.
+// { id, name, label, bounds, lines, members, states } where members indexes into
+// corridors and states lists the states it runs through, in order, with the km
+// of line in each: [{ code, km }]. Both directions of a divided highway count.
 export function groupRoutes(corridors) {
   const cellsOf = (lines) => {
     const cells = new Set();
@@ -156,11 +164,12 @@ export function groupRoutes(corridors) {
     members.forEach((corridor, i) => groups.set(find(i), [...(groups.get(find(i)) ?? []), corridor]));
     for (const group of groups.values()) {
       const lines = group.flatMap((i) => corridors[i].lines);
-      const codes = groups.size > 1 ? statesAlong(lines, states) : [];
+      const along = stateKmAlong(lines, states).map(({ key, km }) => ({ code: key, km }));
+      const codes = groups.size > 1 ? along.map((state) => state.code) : [];
       // Long routes are labelled by their ends: I-84 (PA–MA), not (PA–NY–CT–MA).
       const shown = codes.length > 3 ? [codes[0], codes.at(-1)] : codes;
       const label = shown.length ? `${name} (${shown.join('–')})` : name;
-      routes.push({ name, label, bounds: bboxOf(lines.flat()), lines, members: group });
+      routes.push({ name, label, bounds: bboxOf(lines.flat()), lines, members: group, states: along });
     }
   }
 

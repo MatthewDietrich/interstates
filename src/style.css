@@ -97,6 +97,13 @@ input:focus { outline: 2px solid #fff; outline-offset: 2px; }
 #details .summary { margin: 2px 0 8px; color: var(--muted); }
 #details .landmarks-summary { margin-top: 14px; }
 #details .summary:empty { display: none; }
+.facts { margin: 4px 0 12px; }
+.facts p { margin: 0 0 2px; }
+.facts p:empty { display: none; }
+.facts .ends { font-size: 15px; }
+.facts .length, .facts .gaps { color: var(--muted); }
+.states { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 4px; padding: 0; list-style: none; }
+.states li { padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: default; }
 .places { margin: 0; padding: 0; list-style: none; }
 .places li { border-top: 1px solid rgba(255, 255, 255, 0.2); }
 .places button {

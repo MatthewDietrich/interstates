@@ -2,7 +2,9 @@
 
 An interactive map of the US interstate highways, built with [Vite](https://vite.dev) and [MapLibre GL JS](https://maplibre.org).
 
-Primary routes and three-digit spurs and loops are drawn in different colors. Dashed lines mark gaps where a route continues on other roads, such as stretches not yet built or signed as interstate. Hover a route to see its name and direction; click it, or pick it in the sidebar, to highlight it and list the metropolitan areas it passes through and the landmarks it passes.
+Primary routes and three-digit spurs and loops are drawn in different colors. Dashed lines mark gaps where a route continues on other roads, such as stretches not yet built or signed as interstate. Hover a route to see its name and direction; click it, or pick it in the sidebar, to highlight it and see where it runs, how long it is and its miles in each state, the metropolitan areas it passes through and the landmarks it passes.
+
+Lengths are measured from the map data, so they are close to the official figures but not exact: within 2% for most routes, more where the data includes other roads under a route's number. Where a divided highway's two carriageways are drawn separately, they count once. Gaps, where a route continues on other roads, are counted separately.
 
 The selection is kept in the URL, so it can be bookmarked or shared, and the browser's back and forward buttons step through it: `#I-90` for a route, `#I-76-OH-PA-NJ` for one of several routes that share a number, and `#I-90/metro/42660` or `#I-11/landmark/Q172822` for a metro area (by Census code) or landmark (by Wikidata id) on that route.
 
@@ -26,9 +28,11 @@ Metro areas come from two US Census Bureau files, also not checked in. Put them 
 
 Without them the map still builds, with no metro areas.
 
+The towns and cities at each route's ends come from a third Census file, also in `census/`, unzipped: [`cb_2023_us_place_500k.zip`](https://www2.census.gov/geo/tiger/GENZ2023/shp/cb_2023_us_place_500k.zip) (boundaries of cities, towns and census-designated places; the build reads its `.shp` and `.dbf`). An end outside every place is described as near the closest one within 25 km (16 miles), or else by its state. Loops have no ends. Without the file the map builds without ends.
+
 `npm run data` converts them into `public/data/`. It runs automatically before `dev` and `build`, and skips the work when the output is up to date (`node scripts/build-data.mjs --force` rebuilds anyway).
 
-Highway data © OpenStreetMap contributors. Metro areas: US Census Bureau. Landmarks: Wikidata. Basemap by [OpenFreeMap](https://openfreemap.org).
+Highway data © OpenStreetMap contributors. Metro areas and places: US Census Bureau. Landmarks: Wikidata. Basemap by [OpenFreeMap](https://openfreemap.org).
 
 ## Running
 
@@ -61,6 +65,7 @@ One-time setup in AWS:
      --include "openinterstate/csv/corridor_edges.csv" \
      --include "census/cb_2023_us_cbsa_5m.*" \
      --include "census/cbsa-est2024-alldata.csv" \
+     --include "census/cb_2023_us_place_500k.*" \
      --include "osm/*" --include "wikidata/*"
    ```
 

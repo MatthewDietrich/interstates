@@ -15,15 +15,20 @@
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'csv-parse';
-import { groupRoutes, stateBorders } from './routes.mjs';
+import { groupRoutes, kmBetween, STATE_NAMES, stateBorders } from './routes.mjs';
 import { loadMetros } from './metros.mjs';
 import { loadLandmarks } from './landmarks.mjs';
+import { loadPlaces } from './places.mjs';
 
 const path = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const CORRIDORS_CSV = path('openinterstate/csv/corridors.csv');
 const EDGES_CSV = path('openinterstate/csv/corridor_edges.csv');
 const HAWAII_ALASKA = path('osm/hawaii-alaska.json');
 const LANDMARKS = path('wikidata/landmarks.json');
+const PLACE_FILES = {
+  shp: path('census/cb_2023_us_place_500k.shp'),
+  dbf: path('census/cb_2023_us_place_500k.dbf'),
+};
 const METRO_FILES = {
   shp: path('census/cb_2023_us_cbsa_5m.shp'),
   dbf: path('census/cb_2023_us_cbsa_5m.dbf'),
@@ -65,10 +70,12 @@ const newestInput = Math.max(
   modified(HAWAII_ALASKA),
   modified(LANDMARKS),
   modified(path('scripts/landmarks.mjs')),
+  modified(path('scripts/places.mjs')),
   modified(fileURLToPath(import.meta.url)),
   modified(path('scripts/routes.mjs')),
   modified(path('scripts/metros.mjs')),
   ...Object.values(METRO_FILES).map(modified),
+  ...Object.values(PLACE_FILES).map(modified),
 );
 if (Math.min(modified(CORRIDORS), modified(HIGHWAYS), modified(METROS), modified(STATES)) > newestInput && !process.argv.includes('--force')) {
   console.log('Map data is up to date.');
@@ -156,9 +163,6 @@ function segmentDistanceSq(p, a, b, scaleX) {
   const t = lengthSq ? Math.max(0, Math.min(1, (px * dx + py * dy) / lengthSq)) : 0;
   return (px - t * dx) ** 2 + (py - t * dy) ** 2;
 }
-
-const kmBetween = ([x1, y1], [x2, y2]) =>
-  Math.hypot((x2 - x1) * Math.cos((y1 * Math.PI) / 180), y2 - y1) * 111.2;
 
 // Points every ~100 m along a segment, so long straight segments are sampled too.
 function* samples(a, b) {
@@ -332,6 +336,131 @@ extras.forEach(({ name, direction, lines }, i) => {
 
 const routes = groupRoutes(corridors);
 
+const KM_PER_MILE = 1.609344;
+
+// Carriageways of a divided highway closer than this (km) count as one road.
+const PAIR_KM = 0.3;
+// ...and at least this far apart (km): pieces of one carriageway, and one line
+// simplified a little differently, are closer than that.
+const MIN_ACROSS_KM = 0.01;
+// Lines are measured in samples about this long (km).
+const SAMPLE_KM = 0.1;
+// Grid cells for finding nearby samples: 1/100° is at least 0.3 km even in Alaska.
+const PAIR_CELLS_PER_DEGREE = 100;
+
+// The length of road a set of lines covers, in km. A divided highway's two
+// carriageways are separate lines, and the source doesn't reliably tell them
+// apart: some routes have a corridor per direction, some one corridor holding
+// both, some four. So each stretch of line is shared with any other that runs
+// beside it, level with it and between MIN_ACROSS_KM and PAIR_KM to the side:
+// two carriageways split the distance, and the four of the New Jersey
+// Turnpike's dual roadways split it four ways. Pieces of one carriageway meet
+// end to end, in line, so they are not counted as a pair.
+function roadKm(lines) {
+  const samples = [];
+  lines.forEach((line, lineIndex) => {
+    for (let i = 1; i < line.length; i++) {
+      const [a, b] = [line[i - 1], line[i]];
+      const km = kmBetween(a, b);
+      if (!km) continue;
+      const scaleX = Math.cos((a[1] * Math.PI) / 180) * 111.2;
+      // Direction of travel, as a unit vector in km.
+      const hx = ((b[0] - a[0]) * scaleX) / km;
+      const hy = ((b[1] - a[1]) * 111.2) / km;
+      const n = Math.ceil(km / SAMPLE_KM);
+      for (let k = 0; k < n; k++) {
+        const t = (k + 0.5) / n;
+        samples.push({ x: a[0] + t * (b[0] - a[0]), y: a[1] + t * (b[1] - a[1]), lineIndex, hx, hy, scaleX, km: km / n });
+      }
+    }
+  });
+
+  const grid = new Map();
+  const cell = (v) => Math.floor(v * PAIR_CELLS_PER_DEGREE);
+  for (const s of samples) {
+    const key = `${cell(s.x)},${cell(s.y)}`;
+    if (grid.has(key)) grid.get(key).push(s);
+    else grid.set(key, [s]);
+  }
+
+  let total = 0;
+  for (const s of samples) {
+    const beside = new Set();
+    for (let cx = cell(s.x) - 1; cx <= cell(s.x) + 1; cx++) {
+      for (let cy = cell(s.y) - 1; cy <= cell(s.y) + 1; cy++) {
+        for (const q of grid.get(`${cx},${cy}`) ?? []) {
+          const dx = (q.x - s.x) * s.scaleX;
+          const dy = (q.y - s.y) * 111.2;
+          const along = Math.abs(dx * s.hx + dy * s.hy);
+          const across = Math.abs(dx * s.hy - dy * s.hx);
+          // Beside: level with this sample, to the side, and close.
+          if (along <= SAMPLE_KM * 0.6 && across >= MIN_ACROSS_KM && across <= PAIR_KM) {
+            // A line can be both carriageways, joined where they meet at an end.
+            beside.add(q.lineIndex === s.lineIndex ? 'self' : q.lineIndex);
+          }
+        }
+      }
+    }
+    total += s.km / (1 + beside.size);
+  }
+  return total;
+}
+
+// A route's length, its miles in each state and of gaps, and the places at its ends.
+function facts(route) {
+  const members = route.members.map((i) => corridors[i]);
+  const km = roadKm(members.flatMap((corridor) => corridor.lines));
+  const gapKm = roadKm(members.flatMap((corridor) => corridor.gaps));
+
+  // The state distances count every carriageway: scale them to the route's length.
+  const allKm = route.states.reduce((sum, state) => sum + state.km, 0);
+  const states = route.states.map(({ code, km: stateKm }) => ({
+    code,
+    name: STATE_NAMES[code],
+    miles: Math.max(1, Math.round((stateKm / allKm) * (km / KM_PER_MILE))),
+  }));
+
+  return {
+    miles: Math.round(km / KM_PER_MILE),
+    gapMiles: Math.round(gapKm / KM_PER_MILE),
+    states,
+    ends: ends(route, km),
+  };
+}
+
+// The places at a route's two ends, in the order its metro areas are listed:
+// west to east, or north to south: [{ name, near }, { name, near }], where near
+// is true for an end outside any town. An end far from any town is named by
+// its state: I-70 begins at Cove Fort, Utah, which is not a Census place. A
+// route with both ends in one place has just that one. Null for a loop, which
+// has no ends.
+function ends(route, km) {
+  if (!placeAt) return null;
+  // The two line ends farthest apart.
+  const points = route.lines.flatMap((line) => [line[0], line.at(-1)]);
+  let far = { km: -1 };
+  for (let i = 0; i < points.length; i++) {
+    for (let j = i + 1; j < points.length; j++) {
+      const d = kmBetween(points[i], points[j]);
+      if (d > far.km) far = { km: d, a: points[i], b: points[j] };
+    }
+  }
+  // A beltway is far longer than the distance across it: I-495 around
+  // Washington is 64 miles long and 22 miles across.
+  if (km > far.km * 2) return null;
+  const [west, south, east, north] = route.bounds;
+  const wide = kmBetween([west, south], [east, south]) > kmBetween([west, south], [west, north]);
+  const first = wide ? (far.a[0] < far.b[0] ? far.a : far.b) : far.a[1] > far.b[1] ? far.a : far.b;
+  const last = first === far.a ? far.b : far.a;
+  // The states are listed in the same order, so the first and last are at the ends.
+  const places = [
+    placeAt(first) ?? { name: STATE_NAMES[route.states[0]?.code] },
+    placeAt(last) ?? { name: STATE_NAMES[route.states.at(-1)?.code] },
+  ];
+  if (!places.every((place) => place.name)) return null;
+  return places[0].name === places[1].name && !places[0].near && !places[1].near ? [places[0]] : places;
+}
+
 const features = [];
 for (const route of routes) {
   for (const corridor of route.members.map((i) => corridors[i])) {
@@ -364,13 +493,17 @@ const landmarksAlong = loadLandmarks(LANDMARKS);
 if (!landmarksAlong) console.warn('No landmarks: run "npm run fetch-landmarks" to add them.');
 if (!metros) console.warn('Census metro area files not found in census/; routes will have no metro areas. See README.md.');
 
-const highways = routes.map(({ id, name, label, bounds, lines }) => ({
-  id,
-  name,
-  label,
-  bounds: bounds.map(round),
-  metros: metros?.along(lines) ?? [],
-  landmarks: landmarksAlong?.(lines) ?? [],
+const placeAt = await loadPlaces(PLACE_FILES);
+if (!placeAt) console.warn('Census place boundaries not found in census/; routes will have no ends named. See README.md.');
+
+const highways = routes.map((route) => ({
+  id: route.id,
+  name: route.name,
+  label: route.label,
+  bounds: route.bounds.map(round),
+  ...facts(route),
+  metros: metros?.along(route.lines) ?? [],
+  landmarks: landmarksAlong?.(route.lines) ?? [],
 }));
 
 mkdirSync(OUT_DIR, { recursive: true });
