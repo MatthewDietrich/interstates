@@ -8,6 +8,15 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jockey+One&display=swap" />
+    <script>
+      // Set the color theme before the page draws; src/theme.js keeps it up to date.
+      (() => {
+        let choice;
+        try { choice = localStorage.getItem('theme'); } catch {}
+        const dark = choice === 'light' || choice === 'dark' ? choice === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      })();
+    </script>
     <script type="module" src="/src/main.js"></script>
   </head>
   <body>
@@ -29,7 +38,10 @@
         <span class="key primary">Primary</span>
         <span class="key auxiliary">Spur or loop</span>
         <span class="key connector" title="The route continues on roads that are not interstate">Gap</span>
-        <button id="reset" type="button">Reset</button>
+        <span class="buttons">
+          <button id="theme" type="button"></button>
+          <button id="reset" type="button">Reset</button>
+        </span>
       </footer>
     </aside>
     <main id="map"></main>

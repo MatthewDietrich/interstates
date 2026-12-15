@@ -6,6 +6,8 @@ Primary routes and three-digit spurs and loops are drawn in different colors. Da
 
 The selection is kept in the URL, so it can be bookmarked or shared, and the browser's back and forward buttons step through it: `#I-90` for a route, `#I-76-OH-PA-NJ` for one of several routes that share a number, and `#I-90/metro/42660` or `#I-11/landmark/Q172822` for a metro area (by Census code) or landmark (by Wikidata id) on that route.
 
+The theme button beside Reset switches between light and dark, or Auto, which follows the system setting and switches when it changes. The choice is saved in the browser. The light theme uses OpenFreeMap's Positron basemap and the dark theme its Dark basemap. The colors for each are set in `src/style.css`, the map's included.
+
 ## Data
 
 The map is built from an OpenInterstate release (`release-2026-07-13-gha-33`), which is not checked in. Put the release in `openinterstate/` so that these files exist:

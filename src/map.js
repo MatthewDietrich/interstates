@@ -1,18 +1,53 @@
 import maplibregl from 'maplibre-gl';
+import { onThemeChange, theme } from './theme.js';
 
-const BASEMAP_STYLE = 'https://tiles.openfreemap.org/styles/positron';
+// A basemap for each color theme.
+const BASEMAPS = {
+  light: 'https://tiles.openfreemap.org/styles/positron',
+  dark: 'https://tiles.openfreemap.org/styles/dark',
+};
 const CONTIGUOUS_US = [[-125, 24.4], [-66.5, 49.5]];
 const OSM_ATTRIBUTION =
   'Highways © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, via OpenInterstate';
 
+const cssColor = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
 // Used if the basemap can't be fetched, so the routes still show.
-const BLANK_STYLE = {
+const blankStyle = () => ({
   version: 8,
   sources: {},
-  layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#f2f3f0' } }],
-};
+  layers: [{ id: 'background', type: 'background', paint: { 'background-color': cssColor('--map-background') } }],
+});
 
-const cssColor = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+// Where the basemap's labels start: after its last area or line, since some
+// basemaps put a few labels (water names, one-way arrows) among their roads.
+// Layers added before it sit above every road and beneath the place names.
+function labelsIndex(layers) {
+  return layers.findLastIndex((layer) => layer.type !== 'symbol') + 1;
+}
+const labelsStart = (layers) => layers[labelsIndex(layers)]?.id;
+
+// The colors of this app's own layers, from the stylesheet, which has a set
+// for each color theme.
+function themePaint() {
+  const accent = cssColor('--map-accent');
+  const route = ['match', ['get', 'kind'], 'primary', cssColor('--primary'), cssColor('--auxiliary')];
+  const selected = cssColor('--selected');
+  return {
+    'state-borders': { 'line-color': cssColor('--state-border') },
+    'metro-fill': { 'fill-color': accent },
+    'metro-outline': { 'line-color': accent },
+    'interstate-casing': { 'line-color': cssColor('--route-casing') },
+    interstates: { 'line-color': route },
+    'interstate-connectors': { 'line-color': route },
+    'interstate-hover': { 'line-color': route },
+    'interstate-hover-connectors': { 'line-color': route },
+    'interstate-selected': { 'line-color': selected },
+    'interstate-selected-connectors': { 'line-color': selected },
+    landmarks: { 'circle-color': accent },
+    'landmark-selected': { 'circle-stroke-color': accent },
+  };
+}
 
 // Several highways share a number, so routes are matched by id, not name.
 const isRoute = (route) => ['==', ['get', 'route'], route ?? ''];
@@ -29,14 +64,34 @@ const width = (extra = 0) => ['interpolate', ['linear'], ['zoom'], 3, 1.2 + extr
 
 async function loadStyle(onError) {
   try {
-    const response = await fetch(BASEMAP_STYLE);
+    const response = await fetch(BASEMAPS[theme()]);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return await response.json();
   } catch (error) {
     console.error('Basemap unavailable:', error);
     onError('Background map unavailable; showing routes only.');
-    return BLANK_STYLE;
+    return blankStyle();
   }
+}
+
+// Puts this app's layers, as they stand, over another basemap, recolored for
+// the current theme, above the roads and beneath the labels as before.
+function restyle(map, basemap) {
+  const own = new Set(['states', 'metros', 'interstates', 'landmarks']);
+  map.setStyle(basemap, {
+    transformStyle: (previous, next) => {
+      const paint = themePaint();
+      const layers = previous.layers
+        .filter((layer) => own.has(layer.source))
+        .map((layer) => ({ ...layer, paint: { ...layer.paint, ...paint[layer.id] } }));
+      const at = labelsIndex(next.layers);
+      return {
+        ...next,
+        sources: { ...next.sources, ...Object.fromEntries(Object.entries(previous.sources).filter(([id]) => own.has(id))) },
+        layers: [...next.layers.slice(0, at), ...layers, ...next.layers.slice(at)],
+      };
+    },
+  });
 }
 
 export async function createMap({ onSelect, onError }) {
@@ -63,7 +118,18 @@ export async function createMap({ onSelect, onError }) {
   addRoutes(map);
   addLandmarks(map);
   addInteraction(map, onSelect);
+  for (const [layer, paint] of Object.entries(themePaint())) {
+    for (const [property, value] of Object.entries(paint)) map.setPaintProperty(layer, property, value);
+  }
   let metrosLoaded = false;
+
+  // Switch basemaps when the theme changes. If it changes again while one is
+  // loading, that one is dropped.
+  onThemeChange(async (shown, choice, changed) => {
+    if (!changed) return;
+    const basemap = await loadStyle(onError);
+    if (theme() === shown) restyle(map, basemap);
+  });
 
   return {
     setSelected(route) {
@@ -113,7 +179,7 @@ export async function createMap({ onSelect, onError }) {
 // basemap's own, more detailed state and county lines take over.
 function addStateBorders(map) {
   map.addSource('states', { type: 'geojson', data: '/data/states.geojson' });
-  const firstLabel = map.getStyle().layers.find((layer) => layer.type === 'symbol')?.id;
+  const firstLabel = labelsStart(map.getStyle().layers);
   map.addLayer(
     {
       id: 'state-borders',
@@ -121,7 +187,6 @@ function addStateBorders(map) {
       source: 'states',
       layout: { 'line-join': 'round' },
       paint: {
-        'line-color': '#a7acb2',
         'line-width': ['interpolate', ['linear'], ['zoom'], 3, 0.9, 8, 1.4],
         'line-opacity': ['interpolate', ['linear'], ['zoom'], 7, 1, 9, 0],
       },
@@ -132,11 +197,10 @@ function addStateBorders(map) {
 
 function addMetros(map) {
   map.addSource('metros', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-  const firstLabel = map.getStyle().layers.find((layer) => layer.type === 'symbol')?.id;
-  const sign = cssColor('--sign');
+  const firstLabel = labelsStart(map.getStyle().layers);
   const none = ['==', ['get', 'id'], ''];
   map.addLayer(
-    { id: 'metro-fill', type: 'fill', source: 'metros', filter: none, paint: { 'fill-color': sign, 'fill-opacity': 0.08 } },
+    { id: 'metro-fill', type: 'fill', source: 'metros', filter: none, paint: { 'fill-opacity': 0.08 } },
     firstLabel,
   );
   map.addLayer(
@@ -146,7 +210,7 @@ function addMetros(map) {
       source: 'metros',
       filter: none,
       layout: { 'line-join': 'round' },
-      paint: { 'line-color': sign, 'line-width': 2.5, 'line-dasharray': [3, 1.5] },
+      paint: { 'line-width': 2.5, 'line-dasharray': [3, 1.5] },
     },
     firstLabel,
   );
@@ -155,11 +219,10 @@ function addMetros(map) {
 function addRoutes(map) {
   map.addSource('interstates', { type: 'geojson', data: '/data/corridors.geojson' });
 
-  const color = ['match', ['get', 'kind'], 'primary', cssColor('--primary'), cssColor('--auxiliary')];
   const layout = { 'line-join': 'round', 'line-cap': 'round' };
 
   // Keep place names readable by drawing routes beneath the basemap's labels.
-  const firstLabel = map.getStyle().layers.find((layer) => layer.type === 'symbol')?.id;
+  const firstLabel = labelsStart(map.getStyle().layers);
   const addLine = (id, paint, filter) =>
     map.addLayer(
       { id, type: 'line', source: 'interstates', layout, paint, ...(filter && { filter }) },
@@ -174,11 +237,12 @@ function addRoutes(map) {
     addLine(`${id}-connectors`, { ...paint, ...dashes }, DASHED);
   };
 
-  addLine('interstate-casing', { 'line-color': '#fff', 'line-width': width(1.5) }, SOLID);
-  addLine('interstates', { 'line-color': color, 'line-width': width() }, SOLID);
-  addLine('interstate-connectors', { 'line-color': color, 'line-width': width(), ...dashes }, DASHED);
-  add('interstate-hover', { 'line-color': color, 'line-width': width(2) });
-  add('interstate-selected', { 'line-color': cssColor('--selected'), 'line-width': width(2) });
+  // Colored by themePaint().
+  addLine('interstate-casing', { 'line-width': width(1.5) }, SOLID);
+  addLine('interstates', { 'line-width': width() }, SOLID);
+  addLine('interstate-connectors', { 'line-width': width(), ...dashes }, DASHED);
+  add('interstate-hover', { 'line-width': width(2) });
+  add('interstate-selected', { 'line-width': width(2) });
   for (const id of HIGHLIGHTS) setRoute(map, id, null);
   // Invisible and wide, to make thin lines easy to point at.
   addLine('interstate-hit', { 'line-opacity': 0, 'line-width': 14 });
@@ -186,15 +250,14 @@ function addRoutes(map) {
 
 function addLandmarks(map) {
   map.addSource('landmarks', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-  const firstLabel = map.getStyle().layers.find((layer) => layer.type === 'symbol')?.id;
-  const sign = cssColor('--sign');
+  const firstLabel = labelsStart(map.getStyle().layers);
   const radius = (extra) => ['interpolate', ['linear'], ['zoom'], 4, 3.5 + extra, 12, 6 + extra];
   map.addLayer(
     {
       id: 'landmarks',
       type: 'circle',
       source: 'landmarks',
-      paint: { 'circle-color': sign, 'circle-radius': radius(0), 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 },
+      paint: { 'circle-radius': radius(0), 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 },
     },
     firstLabel,
   );
@@ -204,7 +267,7 @@ function addLandmarks(map) {
       type: 'circle',
       source: 'landmarks',
       filter: ['==', ['get', 'id'], ''],
-      paint: { 'circle-color': '#fff', 'circle-radius': radius(3), 'circle-stroke-color': sign, 'circle-stroke-width': 3 },
+      paint: { 'circle-color': '#fff', 'circle-radius': radius(3), 'circle-stroke-width': 3 },
     },
     firstLabel,
   );

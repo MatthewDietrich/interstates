@@ -4,10 +4,26 @@ import { createMap } from './map.js';
 import { createSidebar } from './sidebar.js';
 import { createDetails } from './details.js';
 import { createUrlState } from './url.js';
+import { CHOICES, onThemeChange, setThemeChoice, themeChoice } from './theme.js';
 
 const TITLE = document.title;
 const status = document.querySelector('#status');
 let selected = { route: null, metro: null, landmark: null };
+
+// The theme button steps through automatic, light and dark.
+const themeButton = document.querySelector('#theme');
+const THEME_NAMES = { auto: 'Auto', light: 'Light', dark: 'Dark' };
+function showThemeChoice(choice) {
+  const next = CHOICES[(CHOICES.indexOf(choice) + 1) % CHOICES.length];
+  themeButton.textContent = THEME_NAMES[choice];
+  themeButton.setAttribute('aria-label', `Color theme: ${THEME_NAMES[choice]}`);
+  themeButton.title = `${choice === 'auto' ? 'Following the system setting' : `${THEME_NAMES[choice]} theme`}. Click for ${THEME_NAMES[next].toLowerCase()}.`;
+}
+themeButton.addEventListener('click', () => {
+  setThemeChoice(CHOICES[(CHOICES.indexOf(themeChoice()) + 1) % CHOICES.length]);
+});
+onThemeChange((theme, choice) => showThemeChoice(choice));
+showThemeChoice(themeChoice());
 
 async function loadHighways() {
   const response = await fetch('/data/highways.json');

@@ -6,9 +6,35 @@
   --sign: rgb(0, 136, 48);
   --line: rgba(255, 255, 255, 0.35);
   --muted: rgba(255, 255, 255, 0.82);
+  /* The legend's panel, which sits behind the route colors as the map does. */
+  --panel: #fff;
+  --panel-text: #17202a;
+  /* Map colors read by map.js: metro outlines and landmarks, the edge around
+     each route, borders between states, and the background with no basemap. */
+  --map-accent: var(--sign);
+  --route-casing: #fff;
+  --state-border: #a7acb2;
+  --map-background: #f2f3f0;
   --font: 'Jockey One', system-ui, sans-serif;
+  color-scheme: light;
   font-family: var(--font);
-  color: #17202a;
+  color: var(--panel-text);
+}
+
+/* The dark theme, set by theme.js. The sign turns a deeper green, and the
+   routes brighten to stand out on the dark basemap. */
+:root[data-theme='dark'] {
+  --primary: #5b8ff9;
+  --auxiliary: #2ec4b0;
+  --selected: #ff5a4f;
+  --sign: rgb(0, 100, 38);
+  --panel: #1e242b;
+  --panel-text: #e4e7eb;
+  --map-accent: #3fcf72;
+  --route-casing: #14181d;
+  --state-border: #4d545c;
+  --map-background: #171b20;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -98,12 +124,14 @@ input:focus { outline: 2px solid #fff; outline-offset: 2px; }
 #status:empty { display: none; }
 
 /* The legend sits on a white panel so the route colors read as they do on the map. */
-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px; border-radius: 0 0 8px 8px; background: #fff; color: #17202a; font-size: 12px; }
+footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px; border-radius: 0 0 8px 8px; background: var(--panel); color: var(--panel-text); font-size: 12px; }
 .key::before { content: ''; display: inline-block; width: 16px; height: 4px; margin-right: 5px; vertical-align: middle; background: var(--primary); }
 .key.auxiliary::before { background: var(--auxiliary); }
 .key.connector::before { background: repeating-linear-gradient(90deg, var(--primary) 0 4px, transparent 4px 7px); }
-#reset { margin-left: auto; padding: 4px 10px; font: inherit; color: #fff; border: 0; border-radius: 6px; background: var(--sign); cursor: pointer; }
-#reset:focus-visible { outline: 2px solid var(--sign); outline-offset: 2px; }
+footer .buttons { display: flex; gap: 6px; margin-left: auto; }
+footer button { padding: 4px 10px; font: inherit; color: #fff; border: 2px solid var(--sign); border-radius: 6px; background: var(--sign); cursor: pointer; }
+footer button:focus-visible { outline: 2px solid var(--panel-text); outline-offset: 2px; }
+#theme { color: var(--panel-text); background: none; border-color: currentColor; }
 
 #map { min-width: 0; min-height: 0; }
 .maplibregl-popup-content { padding: 6px 10px; font: 14px var(--font); color: #fff; background: var(--sign); border: 2px solid #fff; border-radius: 6px; }
@@ -112,6 +140,14 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; pad
 .maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: #fff; }
 .maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: #fff; }
 .maplibregl-map { font-family: var(--font); }
+
+[data-theme='dark'] .maplibregl-ctrl-group { background: var(--panel); }
+[data-theme='dark'] .maplibregl-ctrl-group button + button { border-top-color: #3a424b; }
+[data-theme='dark'] .maplibregl-ctrl-icon { filter: invert(1); }
+[data-theme='dark'] .maplibregl-ctrl.maplibregl-ctrl-attrib,
+[data-theme='dark'] .maplibregl-ctrl-scale { background: rgba(30, 36, 43, 0.8); color: var(--panel-text); }
+[data-theme='dark'] .maplibregl-ctrl-scale { border-color: var(--panel-text); }
+[data-theme='dark'] .maplibregl-ctrl-attrib a { color: inherit; }
 
 @media (max-width: 640px) {
   body { grid-template: 1fr 50dvh / 1fr; }
