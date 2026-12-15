@@ -122,6 +122,10 @@ export async function createMap({ onSelect, onError }) {
     for (const [property, value] of Object.entries(paint)) map.setPaintProperty(layer, property, value);
   }
   let metrosLoaded = false;
+  // Pixels at the bottom covered by the sidebar on narrow screens; the map
+  // centers what it shows in the rest.
+  let inset = 0;
+  const applyInset = () => map.setPadding({ top: 0, right: 0, left: 0, bottom: inset });
 
   // Switch basemaps when the theme changes. If it changes again while one is
   // loading, that one is dropped.
@@ -163,14 +167,26 @@ export async function createMap({ onSelect, onError }) {
     setLandmark(id) {
       map.setFilter('landmark-selected', ['==', ['get', 'id'], id ?? '']);
     },
+    // Sets how much of the map's bottom is covered, gliding to keep the view
+    // centered above it, or at once.
+    setBottomInset(px, { animate = true } = {}) {
+      if (px === inset) return;
+      inset = px;
+      if (animate) map.easeTo({ padding: { top: 0, right: 0, left: 0, bottom: px }, duration: 250 });
+      else applyInset();
+    },
+    // Each move first settles the inset, in case one is still gliding to it.
     flyTo(point) {
+      applyInset();
       map.flyTo({ center: point, zoom: Math.max(map.getZoom(), 14) });
     },
     zoomTo([west, south, east, north]) {
+      applyInset();
       map.fitBounds([[west, south], [east, north]], { padding: 60, maxZoom: 12 });
     },
-    showAll() {
-      map.fitBounds(CONTIGUOUS_US, { padding: 24 });
+    showAll({ animate = true } = {}) {
+      applyInset();
+      map.fitBounds(CONTIGUOUS_US, { padding: 24, animate });
     },
   };
 }

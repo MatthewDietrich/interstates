@@ -156,15 +156,59 @@ footer button:focus-visible { outline: 2px solid var(--panel-text); outline-offs
 [data-theme='dark'] .maplibregl-ctrl-scale { border-color: var(--panel-text); }
 [data-theme='dark'] .maplibregl-ctrl-attrib a { color: inherit; }
 
+#sheet-handle { display: none; }
+
+/* On narrow screens the sidebar is a sheet over the map, dragged by its handle
+   between three heights that sheet.js sets: peek, half and full. */
 @media (max-width: 640px) {
-  body { grid-template: 1fr 50dvh / 1fr; }
-  #map { grid-row: 1; }
-  aside { grid-row: 2; }
-  header { padding: 10px 12px 8px; }
+  body { display: block; }
+  #map { position: fixed; inset: 0; }
+  aside {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 2;
+    height: 50dvh;
+    padding-top: 0;
+    overflow: hidden;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -2px 14px rgba(0, 0, 0, 0.3);
+    transition: height 0.25s ease;
+  }
+  aside.dragging { transition: none; }
+  aside::after { border-radius: 12px 12px 6px 6px; }
+  #sheet-handle {
+    display: block;
+    flex: none;
+    align-self: center;
+    width: 72px;
+    height: 24px;
+    margin-bottom: -6px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: grab;
+    touch-action: none;
+  }
+  #sheet-handle::before { content: ''; display: block; width: 40px; height: 5px; margin: auto; border-radius: 3px; background: rgba(255, 255, 255, 0.75); }
+  #sheet-handle:focus-visible { outline: 2px solid #fff; outline-offset: -2px; border-radius: 6px; }
+  header { padding: 6px 12px 8px; touch-action: none; }
   h1 { display: none; }
   #highways { padding: 4px 8px; }
-  #highways button { padding: 4px 10px; }
-  /* Leave the highway list at least as much room as the metro areas. */
-  #details { max-height: 35%; padding: 8px 12px; }
+  #highways button { padding: 6px 10px; }
+  #details { padding: 8px 12px; }
   footer { padding: 8px 12px; }
+
+  /* Peek: the search box, and the selected route's name and ends. */
+  aside[data-sheet='peek'] :is(#highways, footer),
+  aside[data-sheet='peek'] #details > :not(h2, .facts),
+  aside[data-sheet='peek'] .facts > :not(.ends) { display: none; }
+  aside[data-sheet='peek'] header { border-bottom: 0; }
+  aside[data-sheet='peek'] #details { padding-top: 0; border-top: 0; overflow: hidden; }
+  aside[data-sheet='peek'] .facts { margin-bottom: 8px; }
+  /* Half, with a route selected: its details take the list's place. */
+  aside[data-sheet='half'][data-selected] #highways { display: none; }
+  aside[data-sheet='half'][data-selected] #details { flex: 1; max-height: none; border-top: 0; }
+
+  /* The map's scale and attribution stay above the sheet. */
+  .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: var(--sheet-height, 50dvh); transition: bottom 0.25s ease; }
 }

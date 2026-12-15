@@ -4,6 +4,7 @@ import { createMap } from './map.js';
 import { createSidebar } from './sidebar.js';
 import { createDetails } from './details.js';
 import { createUrlState } from './url.js';
+import { createSheet } from './sheet.js';
 import { CHOICES, onThemeChange, setThemeChoice, themeChoice } from './theme.js';
 
 const TITLE = document.title;
@@ -25,6 +26,17 @@ themeButton.addEventListener('click', () => {
 onThemeChange((theme, choice) => showThemeChoice(choice));
 showThemeChoice(themeChoice());
 
+// On narrow screens the sidebar is a sheet over the map; the map is told how
+// much it covers once it exists.
+let map = null;
+let sheetInset = 0;
+const sheet = createSheet({
+  onResize: (px) => {
+    sheetInset = px;
+    map?.setBottomInset(px);
+  },
+});
+
 async function loadHighways() {
   const response = await fetch('/data/highways.json');
   if (!response.ok) throw new Error(`highways.json: HTTP ${response.status}`);
@@ -33,19 +45,30 @@ async function loadHighways() {
 
 async function start() {
   // The list stays empty until the map is ready, so nothing can be selected early.
-  const [highways, map] = await Promise.all([
+  let highways;
+  [highways, map] = await Promise.all([
     loadHighways(),
     createMap({
-      onSelect: (route) => navigate({ route }),
+      onSelect: (route) => {
+        // A route picked on the map shows its details; a click beside them all keeps the sheet as it is.
+        if (route) sheet.snap('half');
+        navigate({ route });
+      },
       onError: (message) => (status.textContent = message),
     }),
   ]);
+  map.setBottomInset(sheetInset, { animate: false });
+  if (sheetInset) map.showAll({ animate: false });
 
   const url = createUrlState(highways);
 
   const sidebar = createSidebar(highways, {
-    onSelect: (route) => navigate({ route: route === selected.route ? null : route }, { zoom: true }),
+    onSelect: (route) => {
+      sheet.snap('half');
+      navigate({ route: route === selected.route ? null : route }, { zoom: true });
+    },
     onReset: () => {
+      sheet.snap('half');
       navigate({});
       map.showAll();
     },
@@ -69,6 +92,7 @@ async function start() {
       map.setLandmarks(highway?.landmarks ?? []);
       // The details panel first: it shrinks the list, which then scrolls to the route.
       details.show(highway);
+      sheet.setSelected(Boolean(highway));
       sidebar.setSelected(highway?.id ?? null);
     }
     map.setMetro(metroArea?.id ?? null);
