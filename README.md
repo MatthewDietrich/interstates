@@ -4,6 +4,8 @@ An interactive map of the US interstate highways, built with [Vite](https://vite
 
 Primary routes and three-digit spurs and loops are drawn in different colors. Dashed lines mark gaps where a route continues on other roads, such as stretches not yet built or signed as interstate. Hover a route to see its name and direction; click it, or pick it in the sidebar, to highlight it and list the metropolitan areas it passes through and the landmarks it passes.
 
+The selection is kept in the URL, so it can be bookmarked or shared, and the browser's back and forward buttons step through it: `#I-90` for a route, `#I-76-OH-PA-NJ` for one of several routes that share a number, and `#I-90/metro/42660` or `#I-11/landmark/Q172822` for a metro area (by Census code) or landmark (by Wikidata id) on that route.
+
 ## Data
 
 The map is built from an OpenInterstate release (`release-2026-07-13-gha-33`), which is not checked in. Put the release in `openinterstate/` so that these files exist:

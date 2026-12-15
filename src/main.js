@@ -3,9 +3,11 @@ import './style.css';
 import { createMap } from './map.js';
 import { createSidebar } from './sidebar.js';
 import { createDetails } from './details.js';
+import { createUrlState } from './url.js';
 
+const TITLE = document.title;
 const status = document.querySelector('#status');
-let selected = null;
+let selected = { route: null, metro: null, landmark: null };
 
 async function loadHighways() {
   const response = await fetch('/data/highways.json');
@@ -18,42 +20,72 @@ async function start() {
   const [highways, map] = await Promise.all([
     loadHighways(),
     createMap({
-      onSelect: (route) => select(route),
+      onSelect: (route) => navigate({ route }),
       onError: (message) => (status.textContent = message),
     }),
   ]);
 
+  const url = createUrlState(highways);
+
   const sidebar = createSidebar(highways, {
-    onSelect: (route) => select(route === selected ? null : route, { zoom: true }),
+    onSelect: (route) => navigate({ route: route === selected.route ? null : route }, { zoom: true }),
     onReset: () => {
-      select(null);
+      navigate({});
       map.showAll();
     },
   });
 
   const details = createDetails({
-    onSelectMetro: ({ id, bounds }) => {
-      map.setLandmark(null);
-      map.setMetro(id);
-      map.zoomTo(bounds);
-    },
-    onSelectLandmark: ({ id, point }) => {
-      map.setMetro(null);
-      map.setLandmark(id);
-      map.flyTo(point);
-    },
+    onSelectMetro: ({ id }) => navigate({ route: selected.route, metro: id }, { zoom: true }),
+    onSelectLandmark: ({ id }) => navigate({ route: selected.route, landmark: id }, { zoom: true }),
   });
 
-  function select(route, { zoom = false } = {}) {
-    selected = route;
+  // Shows a selection, a route and at most one of its metro areas or landmarks,
+  // ignoring any part the data doesn't have.
+  function show({ route = null, metro = null, landmark = null }, { zoom = false } = {}) {
     const highway = highways.find((h) => h.id === route) ?? null;
-    sidebar.setSelected(route);
-    map.setSelected(route);
-    map.setMetro(null);
-    map.setLandmarks(highway?.landmarks ?? []);
-    details.show(highway);
-    if (highway && zoom) map.zoomTo(highway.bounds);
+    const metroArea = highway?.metros.find((m) => m.id === metro) ?? null;
+    const place = metroArea ? null : (highway?.landmarks.find((l) => l.id === landmark) ?? null);
+
+    // Redrawn only for a new route, so picking a place keeps the list's scroll.
+    if (!highway || highway.id !== selected.route) {
+      map.setSelected(highway?.id ?? null);
+      map.setLandmarks(highway?.landmarks ?? []);
+      // The details panel first: it shrinks the list, which then scrolls to the route.
+      details.show(highway);
+      sidebar.setSelected(highway?.id ?? null);
+    }
+    map.setMetro(metroArea?.id ?? null);
+    map.setLandmark(place?.id ?? null);
+    details.setPlace(metroArea ? 'metro' : place ? 'landmark' : null, metroArea?.id ?? place?.id);
+
+    selected = { route: highway?.id ?? null, metro: metroArea?.id ?? null, landmark: place?.id ?? null };
+    document.title = highway ? `${[metroArea?.name ?? place?.name, highway.label].filter(Boolean).join(' on ')} – ${TITLE}` : TITLE;
+
+    if (zoom) {
+      if (place) map.flyTo(place.point);
+      else if (metroArea) map.zoomTo(metroArea.bounds);
+      else if (highway) map.zoomTo(highway.bounds);
+    }
   }
+
+  // Shows a selection made in the app, and adds it to the browser's history.
+  function navigate(state, options) {
+    show(state, options);
+    const hash = url.format(selected);
+    if (hash !== location.hash) history.pushState(null, '', hash || location.pathname + location.search);
+  }
+
+  // Shows the selection the URL names, on load and when it changes: back,
+  // forward, or a hash typed in. A URL naming something unknown is tidied up.
+  function follow() {
+    show(url.read(), { zoom: true });
+    const hash = url.format(selected);
+    if (hash !== location.hash) history.replaceState(null, '', hash || location.pathname + location.search);
+  }
+
+  window.addEventListener('hashchange', follow);
+  follow();
 
   if (status.textContent === 'Loading…') status.textContent = '';
 }

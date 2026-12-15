@@ -13,23 +13,14 @@ export function createDetails({ onSelectMetro, onSelectLandmark }) {
   const landmarkSummary = panel.querySelector('.landmarks-summary');
   const landmarkList = panel.querySelector('.landmarks');
 
-  // One place, metro area or landmark, is selected at a time.
-  function press(button) {
-    for (const other of panel.querySelectorAll('.places button')) {
-      other.setAttribute('aria-pressed', String(other === button));
-    }
-  }
-
-  function row({ name, note, noteTitle, onClick }) {
+  function row({ key, name, note, noteTitle, onClick }) {
     const item = document.createElement('li');
     const button = document.createElement('button');
     button.type = 'button';
     button.title = `Zoom to ${name}`;
+    button.dataset.place = key;
     button.setAttribute('aria-pressed', 'false');
-    button.addEventListener('click', () => {
-      press(button);
-      onClick();
-    });
+    button.addEventListener('click', onClick);
     const place = document.createElement('span');
     place.textContent = name;
     const detail = document.createElement('span');
@@ -54,6 +45,7 @@ export function createDetails({ onSelectMetro, onSelectLandmark }) {
       metroList.replaceChildren(
         ...metros.map((metro) =>
           row({
+            key: `metro/${metro.id}`,
             name: metro.name,
             note: formatPopulation(metro.population),
             noteTitle: `${metro.population.toLocaleString()} people (2024 estimate)`,
@@ -67,10 +59,26 @@ export function createDetails({ onSelectMetro, onSelectLandmark }) {
         : 'Passes no major landmarks within 3 miles.';
       landmarkList.replaceChildren(
         ...landmarks.map((landmark) =>
-          row({ name: landmark.name, note: landmark.type, onClick: () => onSelectLandmark(landmark) }),
+          row({
+            key: `landmark/${landmark.id}`,
+            name: landmark.name,
+            note: landmark.type,
+            onClick: () => onSelectLandmark(landmark),
+          }),
         ),
       );
       panel.scrollTop = 0;
+    },
+
+    // Marks one place, metro area or landmark, as selected, or none:
+    // setPlace('metro', '16980').
+    setPlace(kind, id) {
+      const place = kind && id ? `${kind}/${id}` : null;
+      for (const button of panel.querySelectorAll('.places button')) {
+        const pressed = button.dataset.place === place;
+        button.setAttribute('aria-pressed', String(pressed));
+        if (pressed) button.scrollIntoView({ block: 'nearest' });
+      }
     },
   };
 }
