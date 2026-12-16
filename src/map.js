@@ -59,6 +59,16 @@ const both = (filter, route) => ['all', filter, isRoute(route)];
 // Line layers drawn twice: solid for interstate, dashed for connectors.
 const HIGHLIGHTS = ['interstate-hover', 'interstate-selected'];
 
+// Shield layers: primary routes', and the spurs and loops shown from city zoom
+// on, each with the filter it has when no route is selected.
+const SHIELDS = { 'interstate-shields': 'primary', 'interstate-shields-auxiliary': 'auxiliary' };
+// The selected route's shields, drawn above the basemap's labels so that place
+// names give way to them rather than the other way round.
+const SELECTED_SHIELDS = 'interstate-shields-selected';
+// Alaska's interstates are unsigned, so they have no shields.
+const SIGNED = ['all', ['!', ['get', 'connector']], ['!=', ['slice', ['get', 'name'], 0, 2], 'A-']];
+const shieldFilter = (kind) => ['all', SIGNED, ['==', ['get', 'kind'], kind]];
+
 // Line width in pixels at each zoom level, plus `extra`.
 const width = (extra = 0) => ['interpolate', ['linear'], ['zoom'], 3, 1.2 + extra, 8, 2.5 + extra, 14, 5 + extra];
 
@@ -85,10 +95,16 @@ function restyle(map, basemap) {
         .filter((layer) => own.has(layer.source))
         .map((layer) => ({ ...layer, paint: { ...layer.paint, ...paint[layer.id] } }));
       const at = labelsIndex(next.layers);
+      const onTop = (layer) => layer.id === SELECTED_SHIELDS;
       return {
         ...next,
         sources: { ...next.sources, ...Object.fromEntries(Object.entries(previous.sources).filter(([id]) => own.has(id))) },
-        layers: [...next.layers.slice(0, at), ...layers, ...next.layers.slice(at)],
+        layers: [
+          ...next.layers.slice(0, at),
+          ...layers.filter((layer) => !onTop(layer)),
+          ...next.layers.slice(at),
+          ...layers.filter(onTop),
+        ],
       };
     },
   });
@@ -117,6 +133,7 @@ export async function createMap({ onSelect, onError }) {
   addMetros(map);
   addRoutes(map);
   addLandmarks(map);
+  addShields(map);
   addInteraction(map, onSelect);
   for (const [layer, paint] of Object.entries(themePaint())) {
     for (const [property, value] of Object.entries(paint)) map.setPaintProperty(layer, property, value);
@@ -141,6 +158,12 @@ export async function createMap({ onSelect, onError }) {
       for (const id of ['interstates', 'interstate-connectors']) {
         map.setPaintProperty(id, 'line-opacity', route ? 0.35 : 1);
       }
+      // The selected route's shields move to their own layer; the rest fade.
+      for (const [id, kind] of Object.entries(SHIELDS)) {
+        map.setFilter(id, route ? ['all', shieldFilter(kind), ['!', isRoute(route)]] : shieldFilter(kind));
+        map.setPaintProperty(id, 'icon-opacity', route ? 0.5 : 1);
+      }
+      map.setFilter(SELECTED_SHIELDS, ['all', SIGNED, isRoute(route)]);
     },
     // Outlines one metro area by its Census code, or none.
     setMetro(id) {
@@ -300,6 +323,111 @@ function addLandmarks(map) {
   });
 }
 
+// The Interstate shield's outline in a 64-unit square, as in public/favicon.svg.
+const SHIELD_OUTLINE = new Path2D(
+  'M11.5 4 Q21.8 7.4 32 4 Q42.2 7.4 52.5 4 C56 8 60 16 60 25.7 C60 42 46 53 32 60 C18 53 4 42 4 25.7 C4 16 8 8 11.5 4 Z',
+);
+const SHIELD_PIXEL_RATIO = 2;
+const SHIELD_HEIGHT = 24;
+
+// A shield with a route's number, "90", or for Hawaii's, "H-1" as on their
+// signs. Wider for longer numbers, as three-digit routes' shields are.
+function shieldImage(text) {
+  const fontSize = text.length > 3 ? 10 : 12.5;
+  const font = `700 ${fontSize}px Arial, Helvetica, sans-serif`;
+  const g = document.createElement('canvas').getContext('2d');
+  g.font = font;
+  const width = Math.max(SHIELD_HEIGHT, Math.ceil(g.measureText(text).width + 11));
+  const height = SHIELD_HEIGHT;
+  g.canvas.width = width * SHIELD_PIXEL_RATIO;
+  g.canvas.height = height * SHIELD_PIXEL_RATIO;
+  g.scale(SHIELD_PIXEL_RATIO, SHIELD_PIXEL_RATIO);
+
+  // Scaled into a path of its own, so the strokes stay even when it is widened.
+  const sx = width / 64;
+  const sy = height / 64;
+  const outline = new Path2D();
+  outline.addPath(SHIELD_OUTLINE, new DOMMatrix([sx, 0, 0, sy, 0, 0]));
+  g.lineJoin = 'round';
+  // A dark edge outside the white, so the shield stands out on any basemap.
+  g.strokeStyle = 'rgba(20, 24, 29, 0.85)';
+  g.lineWidth = 2.2;
+  g.stroke(outline);
+  g.fillStyle = '#003f87';
+  g.fill(outline);
+  g.save();
+  g.clip(outline);
+  g.fillStyle = '#af1e2d';
+  g.fillRect(0, 0, width, 16 * sy);
+  g.fillStyle = '#fff';
+  g.fillRect(0, 16 * sy, width, 1.6 * sy);
+  g.restore();
+  g.strokeStyle = '#fff';
+  g.lineWidth = 1.4;
+  g.stroke(outline);
+
+  // Centered on the blue area's center of mass, as in the favicon.
+  g.font = font;
+  g.fillStyle = '#fff';
+  g.textAlign = 'center';
+  const { actualBoundingBoxAscent: ascent } = g.measureText(text);
+  g.fillText(text, width / 2, 34.5 * sy + ascent / 2);
+  return g.getImageData(0, 0, g.canvas.width, g.canvas.height);
+}
+
+// Shields along the routes, drawn above them and beneath the basemap's place
+// names. Each number's image is drawn the first time the map asks for it. The
+// collision of symbols keeps them apart, and from the place names.
+function addShields(map) {
+  map.on('styleimagemissing', ({ id }) => {
+    if (!id.startsWith('shield:') || map.hasImage(id)) return;
+    const name = id.slice('shield:'.length);
+    map.addImage(id, shieldImage(name.replace(/^I-/, '')), { pixelRatio: SHIELD_PIXEL_RATIO });
+  });
+
+  const firstLabel = labelsStart(map.getStyle().layers);
+  const layout = {
+    'symbol-placement': 'line',
+    'symbol-spacing': 260,
+    'icon-image': ['concat', 'shield:', ['get', 'name']],
+    'icon-rotation-alignment': 'viewport',
+    'icon-size': ['interpolate', ['linear'], ['zoom'], 4, 0.75, 8, 0.95, 13, 1.15],
+    'icon-padding': 6,
+  };
+  // Added second, so placed first: a primary route's shield wins a crowded spot.
+  map.addLayer(
+    {
+      id: 'interstate-shields-auxiliary',
+      type: 'symbol',
+      source: 'interstates',
+      minzoom: 8,
+      filter: shieldFilter('auxiliary'),
+      layout,
+    },
+    firstLabel,
+  );
+  map.addLayer(
+    {
+      id: 'interstate-shields',
+      type: 'symbol',
+      source: 'interstates',
+      minzoom: 4,
+      filter: shieldFilter('primary'),
+      layout,
+    },
+    firstLabel,
+  );
+  // A spur's shields show from zoom 4 too, once it is selected.
+  map.addLayer({
+    id: SELECTED_SHIELDS,
+    type: 'symbol',
+    source: 'interstates',
+    minzoom: 4,
+    filter: ['all', SIGNED, isRoute(null)],
+    layout,
+  });
+}
+
 function setRoute(map, id, route) {
   map.setFilter(id, both(SOLID, route));
   map.setFilter(`${id}-connectors`, both(DASHED, route));
@@ -348,7 +476,8 @@ function addInteraction(map, onSelect) {
   });
 
   map.on('click', (event) => {
-    const [feature] = map.queryRenderedFeatures(event.point, { layers: ['interstate-hit'] });
+    // A shield picks its route too, which helps on a touch screen.
+    const [feature] = map.queryRenderedFeatures(event.point, { layers: [SELECTED_SHIELDS, ...Object.keys(SHIELDS), 'interstate-hit'] });
     onSelect(feature?.properties.route ?? null);
   });
 }

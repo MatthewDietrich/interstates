@@ -2,7 +2,7 @@
 
 An interactive map of the US interstate highways, built with [Vite](https://vite.dev) and [MapLibre GL JS](https://maplibre.org).
 
-Primary routes and three-digit spurs and loops are drawn in different colors. Dashed lines mark gaps where a route continues on other roads, such as stretches not yet built or signed as interstate. Hover a route to see its name and direction; click it, or pick it in the sidebar, to highlight it and see where it runs, how long it is and its miles in each state, the metropolitan areas it passes through and the landmarks it passes.
+Primary routes and three-digit spurs and loops are drawn in different colors. Interstate shields along each route give its number: the primary routes' from one step in from the national view, and spurs and loops' once zoomed in to a city. Hawaii's read "H-1" as on its signs, and Alaska's unsigned routes have none. The selected route's shields stay in front of place names, and clicking a shield selects its route. Dashed lines mark gaps where a route continues on other roads, such as stretches not yet built or signed as interstate. Hover a route to see its name and direction; click it, or pick it in the sidebar, to highlight it and see where it runs, how long it is and its miles in each state, the metropolitan areas it passes through and the landmarks it passes.
 
 Lengths are measured from the map data, so they are close to the official figures but not exact: within 2% for most routes, more where the data includes other roads under a route's number. Where a divided highway's two carriageways are drawn separately, they count once. Gaps, where a route continues on other roads, are counted separately.
 
