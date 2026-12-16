@@ -122,6 +122,12 @@ export async function createMap({ onSelect, onError }) {
   map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }));
 
   // Wait for the style only: one slow basemap tile shouldn't hold up the routes.
+  // The shields draw their numbers in Overpass, which must have loaded first.
+  // Fetched alongside the style; if it takes too long, they use Arial.
+  const shieldFont = Promise.race([
+    document.fonts.load(`700 12px ${SHIELD_FONT}`).catch(() => {}),
+    new Promise((resolve) => setTimeout(resolve, 3000)),
+  ]);
   await new Promise((resolve) => map.once('style.load', resolve));
 
   map.on('error', (event) => {
@@ -133,6 +139,7 @@ export async function createMap({ onSelect, onError }) {
   addMetros(map);
   addRoutes(map);
   addLandmarks(map);
+  await shieldFont;
   addShields(map);
   addInteraction(map, onSelect);
   for (const [layer, paint] of Object.entries(themePaint())) {
@@ -328,13 +335,15 @@ const SHIELD_OUTLINE = new Path2D(
   'M11.5 4 Q21.8 7.4 32 4 Q42.2 7.4 52.5 4 C56 8 60 16 60 25.7 C60 42 46 53 32 60 C18 53 4 42 4 25.7 C4 16 8 8 11.5 4 Z',
 );
 const SHIELD_PIXEL_RATIO = 2;
+// Overpass, after the Highway Gothic of the real signs, as in the rest of the app.
+const SHIELD_FONT = "Overpass, Arial, Helvetica, sans-serif";
 const SHIELD_HEIGHT = 24;
 
 // A shield with a route's number, "90", or for Hawaii's, "H-1" as on their
 // signs. Wider for longer numbers, as three-digit routes' shields are.
 function shieldImage(text) {
   const fontSize = text.length > 3 ? 10 : 12.5;
-  const font = `700 ${fontSize}px Arial, Helvetica, sans-serif`;
+  const font = `700 ${fontSize}px ${SHIELD_FONT}`;
   const g = document.createElement('canvas').getContext('2d');
   g.font = font;
   const width = Math.max(SHIELD_HEIGHT, Math.ceil(g.measureText(text).width + 11));
