@@ -74,9 +74,19 @@ h1 { margin: 0 0 12px; font-size: 24px; line-height: 1.1; }
 input { width: 100%; padding: 8px 10px; font: inherit; font-size: 15px; color: #fff; background: rgba(255, 255, 255, 0.12); border: 2px solid #fff; border-radius: 6px; }
 input::placeholder { color: var(--muted); }
 input:focus { outline: 2px solid #fff; outline-offset: 2px; }
+.list-options { display: flex; gap: 6px; margin-top: 8px; }
+select { flex: 1; min-width: 0; padding: 4px 4px; font: inherit; font-size: 13px; color: #fff; background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.6); border-radius: 6px; cursor: pointer; }
+select:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+option { color: var(--panel-text); background: var(--panel); }
+#list-count { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+#list-count:empty { display: none; }
 
 #highways { flex: 1; overflow-y: auto; margin: 0; padding: 8px; list-style: none; }
 #highways button {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: baseline;
   width: 100%;
   padding: 6px 10px;
   border: 0;
@@ -88,6 +98,8 @@ input:focus { outline: 2px solid #fff; outline-offset: 2px; }
   text-align: left;
   cursor: pointer;
 }
+#highways .note { color: var(--muted); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#highways button[aria-pressed='true'] .note { color: inherit; }
 #highways button:hover { background: rgba(255, 255, 255, 0.15); }
 #highways button[aria-pressed='true'] { background: #fff; color: var(--sign); }
 #highways button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
@@ -203,6 +215,7 @@ footer button:focus-visible { outline: 2px solid var(--panel-text); outline-offs
   aside[data-sheet='peek'] #details > :not(h2, .facts),
   aside[data-sheet='peek'] .facts > :not(.ends) { display: none; }
   aside[data-sheet='peek'] header { border-bottom: 0; }
+  aside[data-sheet='peek'] :is(.list-options, #list-count) { display: none; }
   aside[data-sheet='peek'] #details { padding-top: 0; border-top: 0; overflow: hidden; }
   aside[data-sheet='peek'] .facts { margin-bottom: 8px; }
   /* Half, with a route selected: its details take the list's place. */

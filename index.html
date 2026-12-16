@@ -25,6 +25,22 @@
       <header>
         <h1>US Interstates</h1>
         <input id="search" type="search" placeholder="Find a highway, e.g. 95" aria-label="Find a highway" autocomplete="off" />
+        <div class="list-options">
+          <select id="kind" aria-label="Type of highway">
+            <option value="">All types</option>
+            <option value="primary">Primary</option>
+            <option value="auxiliary">Spurs and loops</option>
+          </select>
+          <select id="state" aria-label="State">
+            <option value="">All states</option>
+          </select>
+          <select id="sort" aria-label="Sort">
+            <option value="number">By number</option>
+            <option value="length">Longest</option>
+            <option value="states">Most states</option>
+          </select>
+        </div>
+        <p id="list-count" aria-live="polite"></p>
       </header>
       <ul id="highways"></ul>
       <section id="details" aria-live="polite" hidden>

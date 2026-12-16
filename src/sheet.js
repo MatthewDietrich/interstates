@@ -75,7 +75,8 @@ export function createSheet({ onResize }) {
   let dragged = false;
   function startDrag(event) {
     dragged = false;
-    if (!narrow.matches || event.target === search || event.button > 0) return;
+    // The search box and list options take taps of their own.
+    if (!narrow.matches || event.target.closest('input, select') || event.button > 0) return;
     drag = { startY: event.clientY, startHeight: height, lastY: event.clientY, lastTime: event.timeStamp, speed: 0, moved: false };
     aside.classList.add('dragging');
     event.currentTarget.setPointerCapture(event.pointerId);

@@ -1,42 +1,89 @@
+// The highway list: searched by number, filtered by type and state, and sorted
+// by number, length or the number of states.
+const SORTS = {
+  number: { note: () => '', compare: () => 0 },
+  length: { note: (h) => `${h.miles.toLocaleString()} mi`, compare: (a, b) => b.miles - a.miles },
+  states: { note: (h) => `${h.states.length} ${h.states.length === 1 ? 'state' : 'states'}`, compare: (a, b) => b.states.length - a.states.length },
+};
+
+// Three-digit interstates are spurs and loops of a main route (H-201 too).
+const kindOf = (highway) => (/^[A-Z]+-\d{3}/.test(highway.name) ? 'auxiliary' : 'primary');
+
 export function createSidebar(highways, { onSelect, onReset }) {
   const list = document.querySelector('#highways');
   const search = document.querySelector('#search');
+  const kind = document.querySelector('#kind');
+  const state = document.querySelector('#state');
+  const sort = document.querySelector('#sort');
+  const count = document.querySelector('#list-count');
 
-  const buttons = new Map();
-  for (const { id, label } of highways) {
+  // Every state any route runs through, by name.
+  const states = new Map(highways.flatMap((h) => h.states.map(({ code, name }) => [code, name])));
+  for (const [code, name] of [...states].sort((a, b) => a[1].localeCompare(b[1]))) {
+    state.append(new Option(name, code));
+  }
+
+  // In the data's order, which is by number.
+  const rows = highways.map((highway, order) => {
     const item = document.createElement('li');
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = label;
     button.setAttribute('aria-pressed', 'false');
-    button.addEventListener('click', () => onSelect(id));
+    button.addEventListener('click', () => onSelect(highway.id));
+    const name = document.createElement('span');
+    name.textContent = highway.label;
+    const note = document.createElement('span');
+    note.className = 'note';
+    button.append(name, note);
     item.append(button);
-    list.append(item);
-    buttons.set(id, { button, label });
-  }
+    return { highway, item, button, note, order, kind: kindOf(highway), codes: new Set(highway.states.map((s) => s.code)) };
+  });
+  const byId = new Map(rows.map((row) => [row.highway.id, row]));
 
   // "I-405 (OR)" becomes "405or", so "405", "i 405" and "405 or" all match it.
   const normalize = (text) =>
     text.toLowerCase().replace(/^interstate|[\s\-–()]/g, '').replace(/^i(?=\d|$)/, '');
 
-  function filter() {
+  function update() {
     const query = normalize(search.value);
-    for (const { button, label } of buttons.values()) {
-      button.parentElement.hidden = !normalize(label).startsWith(query);
+    const { note, compare } = SORTS[sort.value];
+    let shown = 0;
+    for (const row of rows) {
+      row.item.hidden = !(
+        normalize(row.highway.label).startsWith(query) &&
+        (!kind.value || row.kind === kind.value) &&
+        (!state.value || row.codes.has(state.value))
+      );
+      if (!row.item.hidden) shown++;
+      row.note.textContent = note(row.highway);
     }
+    // Ties stay in number order.
+    list.replaceChildren(...[...rows].sort((a, b) => compare(a.highway, b.highway) || a.order - b.order).map((row) => row.item));
+
+    const narrowed = query || kind.value || state.value;
+    count.textContent = !narrowed ? '' : shown ? `${shown} of ${rows.length} highways` : 'No highways match';
+    scrollToSelected();
   }
 
-  search.addEventListener('input', filter);
+  function scrollToSelected() {
+    const row = rows.find((r) => r.button.getAttribute('aria-pressed') === 'true');
+    if (row && !row.item.hidden) row.button.scrollIntoView({ block: 'nearest' });
+    else list.scrollTop = 0;
+  }
+
+  for (const control of [search, kind, state, sort]) control.addEventListener('input', update);
   document.querySelector('#reset').addEventListener('click', () => {
-    search.value = '';
-    filter();
+    search.value = kind.value = state.value = '';
+    sort.value = 'number';
+    update();
     onReset();
   });
+  update();
 
   return {
     setSelected(route) {
-      for (const [id, { button }] of buttons) button.setAttribute('aria-pressed', String(id === route));
-      buttons.get(route)?.button.scrollIntoView({ block: 'nearest' });
+      for (const row of rows) row.button.setAttribute('aria-pressed', String(row.highway.id === route));
+      byId.get(route)?.button.scrollIntoView({ block: 'nearest' });
     },
   };
 }

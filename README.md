@@ -6,6 +6,8 @@ Primary routes and three-digit spurs and loops are drawn in different colors. Da
 
 Lengths are measured from the map data, so they are close to the official figures but not exact: within 2% for most routes, more where the data includes other roads under a route's number. Where a divided highway's two carriageways are drawn separately, they count once. Gaps, where a route continues on other roads, are counted separately.
 
+Under the search box, the list can be narrowed to primary routes or spurs and loops, and to the routes through one state, and sorted by number, length or the number of states. Reset clears them.
+
 The selection is kept in the URL, so it can be bookmarked or shared, and the browser's back and forward buttons step through it: `#I-90` for a route, `#I-76-OH-PA-NJ` for one of several routes that share a number, and `#I-90/metro/42660` or `#I-11/landmark/Q172822` for a metro area (by Census code) or landmark (by Wikidata id) on that route.
 
 On phones and other narrow screens the map fills the screen and the sidebar is a sheet over its bottom. Drag its handle between three heights, or tap the handle to raise and lower it: peek shows the search box and the selected route's name; half shows the highway list, or the selected route's details; full shows both. Picking a route lowers the sheet to half, and searching raises it to full. The map keeps the selection in view above the sheet.
