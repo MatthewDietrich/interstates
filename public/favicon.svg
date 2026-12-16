@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- An Interstate shield for I-84: a red crown over a blue body, edged in
+       white, in the proportions of the MUTCD M1-1 sign. The top corners and
+       center are level, with the edge sagging between them to an upward point
+       in the middle; the sides are widest about 40% of the way down. -->
+  <defs>
+    <path id="shield" d="M11.5 4 Q21.8 7.4 32 4 Q42.2 7.4 52.5 4 C56 8 60 16 60 25.7 C60 42 46 53 32 60 C18 53 4 42 4 25.7 C4 16 8 8 11.5 4 Z" />
+    <clipPath id="inside"><use href="#shield" /></clipPath>
+  </defs>
+  <!-- A dark edge outside the white keeps the shield distinct on a light tab.
+       Drawn first, so the shield covers its inner half. -->
+  <use href="#shield" fill="none" stroke="#1b1f24" stroke-width="5" stroke-linejoin="round" />
+  <use href="#shield" fill="#003f87" />
+  <rect x="0" y="0" width="64" height="16" fill="#af1e2d" clip-path="url(#inside)" />
+  <path d="M0 16.6 H64" stroke="#fff" stroke-width="1.8" clip-path="url(#inside)" />
+  <use href="#shield" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round" />
+  <!-- Centered on the blue area's center of mass (y 34.5), not its midpoint:
+       the blue narrows to a point, so most of it lies above the midpoint. -->
+  <text x="32" y="44" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="27" fill="#fff">84</text>
+</svg>
