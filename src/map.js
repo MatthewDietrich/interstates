@@ -114,7 +114,15 @@ function restyle(map, basemap) {
   });
 }
 
-export async function createMap({ onSelect, onError }) {
+export async function createMap({ onSelect, onError, onLoading }) {
+  // What the map is still fetching, by name; onLoading hears whether any is.
+  const pending = new Set(['routes']);
+  const loading = (name, busy) => {
+    if (busy) pending.add(name);
+    else pending.delete(name);
+    onLoading(pending.size > 0);
+  };
+
   const map = new maplibregl.Map({
     container: 'map',
     style: await loadStyle(onError),
@@ -136,7 +144,17 @@ export async function createMap({ onSelect, onError }) {
 
   map.on('error', (event) => {
     console.error(event.error);
-    if (event.sourceId === 'interstates') onError('Could not load the highway routes.');
+    if (event.sourceId === 'interstates') {
+      onError('Could not load the highway routes.');
+      loading('routes', false);
+    }
+    if (event.sourceId === 'metros') loading('metros', false);
+  });
+  // The routes and metro areas are large files, fetched after the map appears.
+  map.on('sourcedata', (event) => {
+    if (!event.isSourceLoaded) return;
+    if (event.sourceId === 'interstates') loading('routes', false);
+    if (event.sourceId === 'metros') loading('metros', false);
   });
 
   addStateBorders(map);
@@ -160,8 +178,11 @@ export async function createMap({ onSelect, onError }) {
   // loading, that one is dropped.
   onThemeChange(async (shown, choice, changed) => {
     if (!changed) return;
+    loading('basemap', true);
     const basemap = await loadStyle(onError);
-    if (theme() === shown) restyle(map, basemap);
+    if (theme() !== shown) return;
+    restyle(map, basemap);
+    map.once('idle', () => loading('basemap', false));
   });
 
   // The selected route, and the route it meets at the selected junction.
@@ -205,6 +226,7 @@ export async function createMap({ onSelect, onError }) {
     setMetro(id) {
       if (id && !metrosLoaded) {
         // Fetched on first use: most visits never outline a metro area.
+        loading('metros', true);
         map.getSource('metros').setData('/data/metros.geojson');
         metrosLoaded = true;
       }

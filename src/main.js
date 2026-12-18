@@ -9,6 +9,13 @@ import { CHOICES, onThemeChange, setThemeChoice, themeChoice } from './theme.js'
 
 const TITLE = document.title;
 const status = document.querySelector('#status');
+
+// The map's loading notice shows until the highway list is ready and the map
+// has drawn the routes, and again while it fetches more, such as a new basemap.
+const mapLoading = document.querySelector('#map-loading');
+let listReady = false;
+let mapBusy = true;
+const showLoading = () => (mapLoading.hidden = listReady && !mapBusy);
 let selected = { route: null, junction: null, metro: null, landmark: null };
 
 // The theme button steps through automatic, light and dark.
@@ -55,6 +62,10 @@ async function start() {
         navigate({ route });
       },
       onError: (message) => (status.textContent = message),
+      onLoading: (busy) => {
+        mapBusy = busy;
+        showLoading();
+      },
     }),
   ]);
   map.setBottomInset(sheetInset, { animate: false });
@@ -154,9 +165,12 @@ async function start() {
   follow();
 
   if (status.textContent === 'Loading…') status.textContent = '';
+  listReady = true;
+  showLoading();
 }
 
 start().catch((error) => {
   console.error(error);
+  mapLoading.hidden = true;
   status.textContent = 'Could not load the map data. Run "npm run data" and reload.';
 });
