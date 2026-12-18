@@ -1,6 +1,6 @@
 // Builds the files the map loads from the OpenInterstate CSVs:
 //   public/data/corridors.geojson  one feature per corridor (a highway in one direction)
-//   public/data/highways.json      one entry per route: label, bounds, metro areas, landmarks
+//   public/data/highways.json      one entry per route: label, bounds, junctions, metro areas, landmarks
 //   public/data/metros.geojson     outlines of the metro areas any route passes through
 //   public/data/states.geojson     borders between the contiguous states
 //
@@ -19,6 +19,7 @@ import { groupRoutes, kmBetween, STATE_NAMES, stateBorders } from './routes.mjs'
 import { loadMetros } from './metros.mjs';
 import { loadLandmarks } from './landmarks.mjs';
 import { loadPlaces } from './places.mjs';
+import { findJunctions } from './junctions.mjs';
 
 const path = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const CORRIDORS_CSV = path('openinterstate/csv/corridors.csv');
@@ -71,6 +72,7 @@ const newestInput = Math.max(
   modified(LANDMARKS),
   modified(path('scripts/landmarks.mjs')),
   modified(path('scripts/places.mjs')),
+  modified(path('scripts/junctions.mjs')),
   modified(fileURLToPath(import.meta.url)),
   modified(path('scripts/routes.mjs')),
   modified(path('scripts/metros.mjs')),
@@ -496,12 +498,19 @@ if (!metros) console.warn('Census metro area files not found in census/; routes 
 const placeAt = await loadPlaces(PLACE_FILES);
 if (!placeAt) console.warn('Census place boundaries not found in census/; routes will have no ends named. See README.md.');
 
-const highways = routes.map((route) => ({
+const routeFacts = routes.map(facts);
+const junctions = findJunctions(routes, {
+  roadKm: routeFacts.map(({ miles }) => miles * KM_PER_MILE),
+  placeAt,
+});
+
+const highways = routes.map((route, i) => ({
   id: route.id,
   name: route.name,
   label: route.label,
   bounds: route.bounds.map(round),
-  ...facts(route),
+  ...routeFacts[i],
+  junctions: junctions[i],
   metros: metros?.along(route.lines) ?? [],
   landmarks: landmarksAlong?.(route.lines) ?? [],
 }));

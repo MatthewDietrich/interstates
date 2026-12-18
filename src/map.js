@@ -42,9 +42,12 @@ function themePaint() {
     'interstate-connectors': { 'line-color': route },
     'interstate-hover': { 'line-color': route },
     'interstate-hover-connectors': { 'line-color': route },
+    'interstate-partner': { 'line-color': route },
+    'interstate-partner-connectors': { 'line-color': route },
     'interstate-selected': { 'line-color': selected },
     'interstate-selected-connectors': { 'line-color': selected },
     landmarks: { 'circle-color': accent },
+    junction: { 'circle-stroke-color': selected },
     'landmark-selected': { 'circle-stroke-color': accent },
   };
 }
@@ -57,7 +60,8 @@ const DASHED = isConnector;
 const both = (filter, route) => ['all', filter, isRoute(route)];
 
 // Line layers drawn twice: solid for interstate, dashed for connectors.
-const HIGHLIGHTS = ['interstate-hover', 'interstate-selected'];
+// The partner is the route the selected one meets at the selected junction.
+const HIGHLIGHTS = ['interstate-partner', 'interstate-hover', 'interstate-selected'];
 
 // Shield layers: primary routes', and the spurs and loops shown from city zoom
 // on, each with the filter it has when no route is selected.
@@ -87,7 +91,7 @@ async function loadStyle(onError) {
 // Puts this app's layers, as they stand, over another basemap, recolored for
 // the current theme, above the roads and beneath the labels as before.
 function restyle(map, basemap) {
-  const own = new Set(['states', 'metros', 'interstates', 'landmarks']);
+  const own = new Set(['states', 'metros', 'interstates', 'landmarks', 'junction']);
   map.setStyle(basemap, {
     transformStyle: (previous, next) => {
       const paint = themePaint();
@@ -139,6 +143,7 @@ export async function createMap({ onSelect, onError }) {
   addMetros(map);
   addRoutes(map);
   addLandmarks(map);
+  addJunction(map);
   await shieldFont;
   addShields(map);
   addInteraction(map, onSelect);
@@ -159,18 +164,42 @@ export async function createMap({ onSelect, onError }) {
     if (theme() === shown) restyle(map, basemap);
   });
 
+  // The selected route, and the route it meets at the selected junction.
+  let selectedRoute = null;
+  let partnerRoute = null;
+  function showShields() {
+    // The selected route's shields, and its partner's, move to their own
+    // layer; the rest fade.
+    const shown = ['any', isRoute(selectedRoute), isRoute(partnerRoute)];
+    for (const [id, kind] of Object.entries(SHIELDS)) {
+      map.setFilter(id, selectedRoute ? ['all', shieldFilter(kind), ['!', shown]] : shieldFilter(kind));
+      map.setPaintProperty(id, 'icon-opacity', selectedRoute ? 0.5 : 1);
+    }
+    map.setFilter(SELECTED_SHIELDS, ['all', SIGNED, shown]);
+  }
+
   return {
     setSelected(route) {
+      selectedRoute = route;
       setRoute(map, 'interstate-selected', route);
       for (const id of ['interstates', 'interstate-connectors']) {
         map.setPaintProperty(id, 'line-opacity', route ? 0.35 : 1);
       }
-      // The selected route's shields move to their own layer; the rest fade.
-      for (const [id, kind] of Object.entries(SHIELDS)) {
-        map.setFilter(id, route ? ['all', shieldFilter(kind), ['!', isRoute(route)]] : shieldFilter(kind));
-        map.setPaintProperty(id, 'icon-opacity', route ? 0.5 : 1);
-      }
-      map.setFilter(SELECTED_SHIELDS, ['all', SIGNED, isRoute(route)]);
+      showShields();
+    },
+    // Highlights the route the selected one meets at a junction, and marks
+    // where, or none. A stretch the two share is highlighted, not marked.
+    setJunction(junction) {
+      partnerRoute = junction?.route ?? null;
+      setRoute(map, 'interstate-partner', partnerRoute);
+      map.getSource('junction').setData({
+        type: 'FeatureCollection',
+        features:
+          junction && !junction.miles
+            ? [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: junction.point } }]
+            : [],
+      });
+      showShields();
     },
     // Outlines one metro area by its Census code, or none.
     setMetro(id) {
@@ -206,9 +235,9 @@ export async function createMap({ onSelect, onError }) {
       else applyInset();
     },
     // Each move first settles the inset, in case one is still gliding to it.
-    flyTo(point) {
+    flyTo(point, zoom = 14) {
       applyInset();
-      map.flyTo({ center: point, zoom: Math.max(map.getZoom(), 14) });
+      map.flyTo({ center: point, zoom: Math.max(map.getZoom(), zoom) });
     },
     zoomTo([west, south, east, north]) {
       applyInset();
@@ -287,6 +316,7 @@ function addRoutes(map) {
   addLine('interstate-casing', { 'line-width': width(1.5) }, SOLID);
   addLine('interstates', { 'line-width': width() }, SOLID);
   addLine('interstate-connectors', { 'line-width': width(), ...dashes }, DASHED);
+  add('interstate-partner', { 'line-width': width(1) });
   add('interstate-hover', { 'line-width': width(2) });
   add('interstate-selected', { 'line-width': width(2) });
   for (const id of HIGHLIGHTS) setRoute(map, id, null);
@@ -328,6 +358,24 @@ function addLandmarks(map) {
     map.getCanvas().style.cursor = '';
     popup.remove();
   });
+}
+
+// A ring around the selected junction.
+function addJunction(map) {
+  map.addSource('junction', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addLayer(
+    {
+      id: 'junction',
+      type: 'circle',
+      source: 'junction',
+      paint: {
+        'circle-color': 'rgba(0, 0, 0, 0)',
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 7, 12, 14],
+        'circle-stroke-width': 3,
+      },
+    },
+    labelsStart(map.getStyle().layers),
+  );
 }
 
 // The Interstate shield's outline in a 64-unit square, as in public/favicon.svg.

@@ -123,6 +123,13 @@ export function kmAlong(lines, areaAt, minKm) {
 // The same, as keys only.
 export const areasAlong = (lines, areaAt, minKm) => kmAlong(lines, areaAt, minKm).map((a) => a.key);
 
+// The state a point is in, by postal code, or undefined.
+let statesCache;
+export function stateAtPoint(point) {
+  statesCache ??= loadStates();
+  return stateAt(point, statesCache);
+}
+
 const stateKmAlong = (lines, states) => kmAlong(lines, (point) => stateAt(point, states), MIN_STATE_KM);
 
 // corridors: [{ name, lines }]. Returns one route per group, each

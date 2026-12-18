@@ -3,6 +3,7 @@
 //
 //   #I-90                    a route
 //   #I-76-OH-PA-NJ           a route that shares its number, "I-76 (OH–PA–NJ)"
+//   #I-90/junction/I-94      where it meets another route, ".2" for the second time
 //   #I-90/metro/16980        a metro area it passes through, by Census code
 //   #I-90/landmark/Q1234     a landmark it passes, by Wikidata id
 
@@ -29,15 +30,22 @@ export function createUrlState(highways) {
       const [route, kind, id] = text.split('/');
       return {
         route: routes.get(route.toLowerCase()) ?? null,
+        junction: kind === 'junction' ? id : null,
         metro: kind === 'metro' ? id : null,
         landmark: kind === 'landmark' ? id : null,
       };
     },
 
     // The hash for a selection, or '' for none.
-    format({ route, metro, landmark }) {
+    format({ route, junction, metro, landmark }) {
       if (!route) return '';
-      const place = metro ? `/metro/${metro}` : landmark ? `/landmark/${landmark}` : '';
+      const place = junction
+        ? `/junction/${junction}`
+        : metro
+          ? `/metro/${metro}`
+          : landmark
+            ? `/landmark/${landmark}`
+            : '';
       return `#${slug(route)}${place}`;
     },
   };

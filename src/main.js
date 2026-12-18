@@ -9,7 +9,7 @@ import { CHOICES, onThemeChange, setThemeChoice, themeChoice } from './theme.js'
 
 const TITLE = document.title;
 const status = document.querySelector('#status');
-let selected = { route: null, metro: null, landmark: null };
+let selected = { route: null, junction: null, metro: null, landmark: null };
 
 // The theme button steps through automatic, light and dark.
 const themeButton = document.querySelector('#theme');
@@ -74,17 +74,31 @@ async function start() {
     },
   });
 
+  // The same junction, seen from the other route: the one where it meets this
+  // route, closest to this one, since two routes can meet more than once.
+  function otherSide(junction) {
+    const other = highways.find((h) => h.id === junction.route);
+    const distance = (j) => Math.hypot(j.point[0] - junction.point[0], j.point[1] - junction.point[1]);
+    const match = other?.junctions
+      .filter((j) => j.route === selected.route)
+      .reduce((best, j) => (!best || distance(j) < distance(best) ? j : best), null);
+    return { route: other?.id ?? null, junction: match?.id ?? null };
+  }
+
   const details = createDetails({
+    onSelectJunction: ({ id }) => navigate({ route: selected.route, junction: id }, { zoom: true }),
+    onFollowJunction: (junction) => navigate(otherSide(junction), { zoom: true }),
     onSelectMetro: ({ id }) => navigate({ route: selected.route, metro: id }, { zoom: true }),
     onSelectLandmark: ({ id }) => navigate({ route: selected.route, landmark: id }, { zoom: true }),
   });
 
-  // Shows a selection, a route and at most one of its metro areas or landmarks,
-  // ignoring any part the data doesn't have.
-  function show({ route = null, metro = null, landmark = null }, { zoom = false } = {}) {
+  // Shows a selection, a route and at most one of its junctions, metro areas
+  // or landmarks, ignoring any part the data doesn't have.
+  function show({ route = null, junction = null, metro = null, landmark = null }, { zoom = false } = {}) {
     const highway = highways.find((h) => h.id === route) ?? null;
-    const metroArea = highway?.metros.find((m) => m.id === metro) ?? null;
-    const place = metroArea ? null : (highway?.landmarks.find((l) => l.id === landmark) ?? null);
+    const meeting = highway?.junctions.find((j) => j.id === junction) ?? null;
+    const metroArea = meeting ? null : (highway?.metros.find((m) => m.id === metro) ?? null);
+    const place = meeting || metroArea ? null : (highway?.landmarks.find((l) => l.id === landmark) ?? null);
 
     // Redrawn only for a new route, so picking a place keeps the list's scroll.
     if (!highway || highway.id !== selected.route) {
@@ -95,15 +109,25 @@ async function start() {
       sheet.setSelected(Boolean(highway));
       sidebar.setSelected(highway?.id ?? null);
     }
+    map.setJunction(meeting);
     map.setMetro(metroArea?.id ?? null);
     map.setLandmark(place?.id ?? null);
-    details.setPlace(metroArea ? 'metro' : place ? 'landmark' : null, metroArea?.id ?? place?.id);
+    const kind = meeting ? 'junction' : metroArea ? 'metro' : place ? 'landmark' : null;
+    details.setPlace(kind, (meeting ?? metroArea ?? place)?.id);
 
-    selected = { route: highway?.id ?? null, metro: metroArea?.id ?? null, landmark: place?.id ?? null };
-    document.title = highway ? `${[metroArea?.name ?? place?.name, highway.label].filter(Boolean).join(' on ')} – ${TITLE}` : TITLE;
+    selected = {
+      route: highway?.id ?? null,
+      junction: meeting?.id ?? null,
+      metro: metroArea?.id ?? null,
+      landmark: place?.id ?? null,
+    };
+    const placeName = meeting ? `Junction with ${meeting.route}` : (metroArea?.name ?? place?.name);
+    document.title = highway ? `${[placeName, highway.label].filter(Boolean).join(' on ')} – ${TITLE}` : TITLE;
 
     if (zoom) {
-      if (place) map.flyTo(place.point);
+      if (meeting?.bounds) map.zoomTo(meeting.bounds);
+      else if (meeting) map.flyTo(meeting.point, 12);
+      else if (place) map.flyTo(place.point);
       else if (metroArea) map.zoomTo(metroArea.bounds);
       else if (highway) map.zoomTo(highway.bounds);
     }
