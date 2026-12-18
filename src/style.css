@@ -118,6 +118,9 @@ option { color: var(--panel-text); background: var(--panel); }
   cursor: pointer;
 }
 #highways .note { color: var(--muted); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* The place a search found a route by: long names wrap. */
+#highways .note.place { white-space: normal; text-align: right; }
+#highways button > :first-child { flex: none; }
 #highways button[aria-pressed='true'] .note { color: inherit; }
 #highways button:hover { background: rgba(255, 255, 255, 0.15); }
 #highways button[aria-pressed='true'] { background: #fff; color: var(--sign); }

@@ -8,6 +8,8 @@ The interstates a route meets are listed in order along it, each with the town w
 
 Lengths are measured from the map data, so they are close to the official figures but not exact: within 2% for most routes, more where the data includes other roads under a route's number. Where a divided highway's two carriageways are drawn separately, they count once. Gaps, where a route continues on other roads, are counted separately.
 
+The search box finds a highway by its number, such as `95`, `I-405` or `405 OR`, or by a place it passes: type three letters or more of a metro area, a town where it meets another interstate or ends, a landmark or a state, such as `Denver`, `Hoover Dam` or `Ohio`. Each route found by a place shows the place beside it, a city before a landmark named after it, and clicking it zooms to that metro area, junction or landmark.
+
 Under the search box, the list can be narrowed to primary routes or spurs and loops, and to the routes through one state, and sorted by number, length or the number of states. Reset clears them.
 
 The selection is kept in the URL, so it can be bookmarked or shared, and the browser's back and forward buttons step through it: `#I-90` for a route, `#I-76-OH-PA-NJ` for one of several routes that share a number, and `#I-90/junction/I-94`, `#I-90/metro/42660` or `#I-11/landmark/Q172822` for a junction with another route (with `.2` and so on for later meetings, as in `#I-95/junction/I-895.2`), a metro area (by Census code) or a landmark (by Wikidata id) on that route.

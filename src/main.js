@@ -63,9 +63,11 @@ async function start() {
   const url = createUrlState(highways);
 
   const sidebar = createSidebar(highways, {
-    onSelect: (route) => {
+    // A route found by a place it passes zooms to that place, if it can.
+    onSelect: (route, place) => {
       sheet.snap('half');
-      navigate({ route: route === selected.route ? null : route }, { zoom: true });
+      if (place?.id) navigate({ route, [place.kind]: place.id }, { zoom: true });
+      else navigate({ route: route === selected.route ? null : route }, { zoom: true });
     },
     onReset: () => {
       sheet.snap('half');
