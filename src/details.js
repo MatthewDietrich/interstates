@@ -19,6 +19,52 @@ function describeJunction({ place, near, miles }) {
   return place ? (near ? `near ${place}` : place) : '';
 }
 
+// Each landmark's Wikipedia article and photo, by Wikidata id, fetched the
+// first time a landmark is picked: { Q172822: { article, photo } }.
+let landmarkInfo = null;
+function loadLandmarkInfo() {
+  landmarkInfo ??= fetch('/data/landmarks.json')
+    .then((response) => (response.ok ? response.json() : {}))
+    .catch(() => ({}));
+  return landmarkInfo;
+}
+
+const link = (href, text) => {
+  const a = document.createElement('a');
+  a.href = href;
+  a.textContent = text;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  return a;
+};
+
+// A picked landmark's photo, with its credit, and a link to its article.
+function landmarkCard(name, { article, photo }) {
+  const card = document.createElement('div');
+  card.className = 'landmark-card';
+  if (photo) {
+    const figure = document.createElement('figure');
+    const image = document.createElement('img');
+    image.src = photo.src;
+    image.alt = name;
+    image.decoding = 'async';
+    // A photo that won't load takes its credit with it.
+    image.addEventListener('error', () => figure.remove());
+    const caption = document.createElement('figcaption');
+    caption.append(
+      'Photo: ',
+      link(photo.page, photo.credit || 'Wikimedia Commons'),
+      ...(photo.license ? [', ', photo.licenseUrl ? link(photo.licenseUrl, photo.license) : photo.license] : []),
+    );
+    figure.append(image, caption);
+    card.append(figure);
+  }
+  if (article) {
+    card.append(link(`https://en.wikipedia.org/wiki/${encodeURIComponent(article.replaceAll(' ', '_'))}`, `${article} on Wikipedia`));
+  }
+  return card;
+}
+
 export function createDetails({ onSelectJunction, onFollowJunction, onSelectMetro, onSelectLandmark }) {
   const panel = document.querySelector('#details');
   const heading = panel.querySelector('h2');
@@ -142,14 +188,30 @@ export function createDetails({ onSelectJunction, onFollowJunction, onSelectMetr
     },
 
     // Marks one place, a junction, metro area or landmark, as selected, or none:
-    // setPlace('metro', '16980').
-    setPlace(kind, id) {
+    // setPlace('metro', '16980'). A landmark shows its photo and article too.
+    async setPlace(kind, id) {
       const place = kind && id ? `${kind}/${id}` : null;
+      let row = null;
       for (const button of panel.querySelectorAll('.places button[data-place]')) {
         const pressed = button.dataset.place === place;
         button.setAttribute('aria-pressed', String(pressed));
-        if (pressed) button.scrollIntoView({ block: 'nearest' });
+        if (pressed) {
+          button.scrollIntoView({ block: 'nearest' });
+          row = button.closest('li');
+        }
       }
+      panel.querySelector('.landmark-card')?.closest('li').remove();
+      if (kind !== 'landmark' || !row) return;
+
+      const info = (await loadLandmarkInfo())[id];
+      // Picked again, or something else picked, while it loaded.
+      if (!info || !row.isConnected || row.querySelector('[aria-pressed="true"]') === null) return;
+      if (panel.querySelector('.landmark-card')) return;
+      const item = document.createElement('li');
+      item.className = 'landmark-info';
+      item.append(landmarkCard(row.querySelector('span').textContent, info));
+      row.after(item);
+      item.scrollIntoView({ block: 'nearest' });
     },
   };
 }

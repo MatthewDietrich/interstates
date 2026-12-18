@@ -2,6 +2,7 @@
 //   public/data/corridors.geojson  one feature per corridor (a highway in one direction)
 //   public/data/highways.json      one entry per route: label, bounds, junctions, metro areas, landmarks
 //   public/data/metros.geojson     outlines of the metro areas any route passes through
+//   public/data/landmarks.json     the Wikipedia article and photo of each landmark listed
 //   public/data/states.geojson     borders between the contiguous states
 //
 // Geometry comes from corridor_edges.csv, the road segments actually tagged as the
@@ -40,6 +41,7 @@ const CORRIDORS = path('public/data/corridors.geojson');
 const HIGHWAYS = path('public/data/highways.json');
 const METROS = path('public/data/metros.geojson');
 const STATES = path('public/data/states.geojson');
+const LANDMARK_INFO = path('public/data/landmarks.json');
 
 // Maximum distance (in degrees of latitude) a simplified line may stray from
 // the original. 0.00005° is about 5.5 m, far less than the gap between carriageways
@@ -79,7 +81,7 @@ const newestInput = Math.max(
   ...Object.values(METRO_FILES).map(modified),
   ...Object.values(PLACE_FILES).map(modified),
 );
-if (Math.min(modified(CORRIDORS), modified(HIGHWAYS), modified(METROS), modified(STATES)) > newestInput && !process.argv.includes('--force')) {
+if (Math.min(...[CORRIDORS, HIGHWAYS, METROS, STATES, LANDMARK_INFO].map(modified)) > newestInput && !process.argv.includes('--force')) {
   console.log('Map data is up to date.');
   process.exit(0);
 }
@@ -491,8 +493,8 @@ for (const route of routes) {
 }
 
 const metros = await loadMetros(METRO_FILES);
-const landmarksAlong = loadLandmarks(LANDMARKS);
-if (!landmarksAlong) console.warn('No landmarks: run "npm run fetch-landmarks" to add them.');
+const landmarks = loadLandmarks(LANDMARKS);
+if (!landmarks) console.warn('No landmarks: run "npm run fetch-landmarks" to add them.');
 if (!metros) console.warn('Census metro area files not found in census/; routes will have no metro areas. See README.md.');
 
 const placeAt = await loadPlaces(PLACE_FILES);
@@ -512,7 +514,7 @@ const highways = routes.map((route, i) => ({
   ...routeFacts[i],
   junctions: junctions[i],
   metros: metros?.along(route.lines) ?? [],
-  landmarks: landmarksAlong?.(route.lines) ?? [],
+  landmarks: landmarks?.along(route.lines) ?? [],
 }));
 
 mkdirSync(OUT_DIR, { recursive: true });
@@ -521,6 +523,8 @@ writeFileSync(HIGHWAYS, JSON.stringify(highways));
 const usedMetros = new Set(highways.flatMap((highway) => highway.metros.map((metro) => metro.id)));
 writeFileSync(METROS, JSON.stringify(metros?.outlines(usedMetros) ?? { type: 'FeatureCollection', features: [] }));
 writeFileSync(STATES, JSON.stringify(stateBorders()));
+const usedLandmarks = new Set(highways.flatMap((highway) => highway.landmarks.map((landmark) => landmark.id)));
+writeFileSync(LANDMARK_INFO, JSON.stringify(landmarks?.about(usedLandmarks) ?? {}));
 
 console.log(
   `${corridors.length} corridors on ${highways.length} routes ` +

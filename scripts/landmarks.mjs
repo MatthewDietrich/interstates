@@ -35,19 +35,30 @@ function kmToSegment(p, a, b) {
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy)) * 111.2;
 }
 
-// Returns null if the file is missing, otherwise along(lines): the best-known
-// landmarks within MAX_KM of the lines, in travel order (west to east, or north
-// to south for routes taller than they are wide), each { id, name, kind, type, point }.
+// Returns null if the file is missing, otherwise
+//   along(lines)  the best-known landmarks within MAX_KM of the lines, in travel
+//                 order (west to east, or north to south for routes taller than
+//                 they are wide), each { id, name, kind, type, point }
+//   about(ids)    the Wikipedia article and photo of each of those landmarks
+//                 that has either: { [id]: { article, photo } }
 export function loadLandmarks(file) {
   if (!existsSync(file)) return null;
   const { landmarks } = JSON.parse(readFileSync(file, 'utf8'));
+  const byId = new Map(landmarks.map((landmark) => [landmark.id, landmark]));
+  const about = (ids) =>
+    Object.fromEntries(
+      [...ids]
+        .map((id) => byId.get(id))
+        .filter((landmark) => landmark?.article || landmark?.photo)
+        .map(({ id, article, photo }) => [id, { ...(article && { article }), ...(photo && { photo }) }]),
+    );
   const grid = new Map();
   for (const landmark of landmarks) {
     const key = cellKey(...landmark.point);
     grid.set(key, [...(grid.get(key) ?? []), landmark]);
   }
 
-  return (lines) => {
+  const along = (lines) => {
     const near = new Map();
     for (const line of lines) {
       for (let i = 1; i < line.length; i++) {
@@ -88,4 +99,5 @@ export function loadLandmarks(file) {
       .sort((a, b) => (wide ? a.point[0] - b.point[0] : b.point[1] - a.point[1]))
       .map(({ id, name, kind, type, point }) => ({ id, name, kind, type: SHORT_TYPES[type] ?? type, point }));
   };
+  return { along, about };
 }

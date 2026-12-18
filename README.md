@@ -4,6 +4,8 @@ An interactive map of the US interstate highways, built with [Vite](https://vite
 
 Primary routes and three-digit spurs and loops are drawn in different colors. Interstate shields along each route give its number: the primary routes' from one step in from the national view, and spurs and loops' once zoomed in to a city. Hawaii's read "H-1" as on its signs, and Alaska's unsigned routes have none. The selected route's shields stay in front of place names, and clicking a shield selects its route. Dashed lines mark gaps where a route continues on other roads, such as stretches not yet built or signed as interstate. Hover a route to see its name and direction; click it, or pick it in the sidebar, to highlight it and see where it runs, how long it is and its miles in each state, the other interstates it meets, the metropolitan areas it passes through and the landmarks it passes.
 
+Clicking a landmark zooms to it and shows its photo, credited to its author with its license, and a link to its Wikipedia article.
+
 The interstates a route meets are listed in order along it, each with the town where they meet, or the miles they run together where they share the road, as I-80 and I-90 do across Indiana and Ohio. Click one to zoom to it with the other route highlighted, or click its arrow to switch to the other route at the same spot. Two routes that meet more than once, as I-95 meets Baltimore's I-895 three times, are listed each time.
 
 Lengths are measured from the map data, so they are close to the official figures but not exact: within 2% for most routes, more where the data includes other roads under a route's number. Where a divided highway's two carriageways are drawn separately, they count once. Gaps, where a route continues on other roads, are counted separately.
@@ -27,7 +29,7 @@ The map is built from an OpenInterstate release (`release-2026-07-13-gha-33`), w
 
 The release has no interstates in Hawaii or Alaska. `npm run fetch-osm` downloads them from OpenStreetMap (via the Overpass API) into `osm/hawaii-alaska.json`, also not checked in: Hawaii's H-1, H-2, H-3 and H-201, and Alaska's unsigned A-1 to A-4. Without it the map builds without them. Puerto Rico's unsigned interstates (PRI-1 to PRI-3) aren't tagged as interstates in OpenStreetMap, so they're not included.
 
-Landmarks come from Wikidata. `npm run fetch-landmarks` downloads about 1,000 of the best-known US landmarks (national parks and monuments, famous bridges, dams, towers, museums, stadiums, mountains, National Historic Landmarks and more, ranked by how many Wikipedia editions cover them) into `wikidata/landmarks.json`, also not checked in. A route lists those within 3 miles (5 km) of it, keeping the three best known in each area about 15 miles across. Without the file the map builds without landmarks.
+Landmarks come from Wikidata. `npm run fetch-landmarks` downloads about 1,000 of the best-known US landmarks (national parks and monuments, famous bridges, dams, towers, museums, stadiums, mountains, National Historic Landmarks and more, ranked by how many Wikipedia editions cover them) into `wikidata/landmarks.json`, also not checked in. For each it also saves its English Wikipedia article and the photo Wikidata gives it, with the photo's author and license from Wikimedia Commons. The app shows the photos straight from Commons. A route lists those within 3 miles (5 km) of it, keeping the three best known in each area about 15 miles across. Without the file the map builds without landmarks.
 
 Junctions are worked out from the routes' own lines. The data has each highway's main line but not its ramps, so two routes meet where their lines pass within a few hundred meters of each other, or where one route ends within about 1.2 km (0.75 miles) of another. Meetings closer together than 1.5 km count as one junction. Where two routes stay together for more than 5 km (3 miles), they are listed as running together for that distance. Each junction is named after the town it is in or near, using the same Census places as the route ends, or else its state.
 
@@ -42,7 +44,7 @@ The towns and cities at each route's ends come from a third Census file, also in
 
 `npm run data` converts them into `public/data/`. It runs automatically before `dev` and `build`, and skips the work when the output is up to date (`node scripts/build-data.mjs --force` rebuilds anyway).
 
-Highway data © OpenStreetMap contributors. Metro areas and places: US Census Bureau. Landmarks: Wikidata. Basemap by [OpenFreeMap](https://openfreemap.org).
+Highway data © OpenStreetMap contributors. Metro areas and places: US Census Bureau. Landmarks: Wikidata, with photos from Wikimedia Commons, each credited in the app. Basemap by [OpenFreeMap](https://openfreemap.org).
 
 ## Running
 
